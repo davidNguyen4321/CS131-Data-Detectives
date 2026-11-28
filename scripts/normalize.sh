@@ -70,7 +70,6 @@ tail -n +2 "$tmp_lf" |
     -e 's#^([^,]*),([0-9]{1,2})/([0-9]{1,2})/([0-9]{2}),#\1,20\4-\2-\3,#' \
     -e 's#^([^,]*),([0-9]{4})-([0-9])-#\1,\2-0\3-#' \
     -e 's#^([^,]*),([0-9]{4}-[0-9]{2})-([0-9]),#\1,\2-0\3,#' |
-
   awk -F ',' -v OFS=',' -v first="$first_date" -v last="$last_date" '
   {
     if (NF != 16) { print "REJECT", "field_count_" NF, $0; next }
@@ -100,7 +99,6 @@ tail -n +2 "$tmp_lf" |
 
     print "OK", $0, substr($2, 1, 4), substr($2, 6, 2)
   }' > "$tmp_tagged"
-
 
 # Step 5: split OK and REJECT rows. grep exits 1 when nothing matches,
 # which is normal for rejects, so that case is allowed with || true.
