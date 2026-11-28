@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+script="scripts/clean.sh"
+if [[ ! -r "$script" ]]; then
+  echo "Run this from the project root" >&2
+  exit 2
+fi
+
 #Validate arguments
 if [[ "$#" -ne 3 ]]; then
-	echo "Error (Usage): $0 INPUT.csv OUTPUT.csv DROPPED.csv" >&2
+	echo "Error (Usage): $0 INPUT.csv OUTPUT.csv" >&2
 	exit 2
 fi
 
@@ -21,15 +27,6 @@ if [[ -f "$2" ]]; then
 	fi
 fi
 
-if [[ -f "$3" ]]; then
-	if [[ ! -w "$3" ]]; then
-		echo "Error (Permission): $3 exists but is not writable." >&2
-		exit 5
-	else
-		echo "Warning (Data Loss): $3 exists and may be overwritten." >&2
-	fi
-fi
-
 script_directory="$(cd "$(dirname "$0")" && pwd)"
 
 if [[ ! -x "${script_directory}/clean_quotes.sh" ]]; then
@@ -42,32 +39,17 @@ if [[ ! -x "${script_directory}/clean_date.sh" ]]; then
 	exit 6
 fi
 
-#Overwriting the dropped file. And guaranteeing it exists
-printf "" > "$3"
+
 
 "${script_directory}/clean_quotes.sh" "$1" | \
 "${script_directory}/clean_date.sh" /dev/stdin 1 2 "$3" | \
 awk -F"," -v OFS="," -v dropped="$3" '
-BEGIN { #Adding the valid buckets. Please note that the values are never read, so the values are arbitrary. The keys are being read though.
-	Buckets["Good"]=1
-	Buckets["Satisfactory"]=1
-	Buckets["Moderate"]=1
-	Buckets["Poor"]=1
-	Buckets["Very Poor"]=1
-	Buckets["Severe"]=1
-}
 {
-	sub(/\r$/, "") #Return characters
 	gsub(/^[ \t]+|[ \t]+$/, "", $0) #spaces at start/end of line
-		gsub(/[ \t]*,[ \t]*/, ",", $0) #spaces at comas
+	gsub(/[ \t]*,[ \t]*/, ",", $0) #spaces at comas
 }
 NR == 1 {
 	print $0
-	next
-}
-NF != 16 {
-	print "Error (Structure): Record " NR "has " NF " fields instead of the expected 16. Record skipped." > "/dev/stderr"
-	print $0 >> dropped
 	next
 }
 $1 == "" {

@@ -1,1 +1,0 @@
-src data/raw/AirQualityDirty/AirQuality data/cleaned data/curated data/curated city_day.csv city_hour.csv station_day.csv station_hour.csv stations.csv
