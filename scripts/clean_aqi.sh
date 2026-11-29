@@ -4,38 +4,37 @@
 # Exit status: 0 ok, 1 processing failed, 2 bad usage or unreadable input, 3 wrong header
 set -euo pipefail
 
-script="scripts/clean_aqi.sh"
-if [[ ! -r "$script" ]]; then
-  echo "Run this from the project root" >&2
-  exit 2
+if [[ ! -x "scripts/clean_quotes.sh" ]]; then
+	echo "Error (Permission): clean_quotes.sh is not executable. Please verify that scripts/clean_quotes.sh exists and is executable. (Run this from the project root)" >&2
+	exit 2
 fi
+
 #Validate arguments
 if [[ "$#" -ne 3 ]]; then
-	echo "Error (Usage): $0 INPUT.csv OUTDIR MODE" >&2
-	exit 2
-fi
-if [[ ! -r "$1" ]]; then
-	echo "Error (Permission): $1 is not readable." >&2
+	echo "Error (Usage): $0 INPUT OUTDIR MODE" >&2
 	exit 2
 fi
 
-if [[ ! "$3" =~ ^(date|datetime)$ ]]; then
-	echo "Error (Usage): $3 is not a valid mode (date, datetime)." >&2
+input="$1"
+outdir="$2"
+mode="$3"
+
+if [[ "$input" != "-" && "$input" != "/dev/stdin" && ! -r "$input" ]]; then
+	echo "Error (Permission): $input is not readable." >&2
 	exit 2
 fi
 
-#The directory of the current script was already checked
-if [[ ! -x "scripts/clean_quotes.sh" ]]; then
-	echo "Error (Permission): clean_quotes.sh is not executable. Please verify that scripts/clean_quotes.sh exists and is executable." >&2
+if [[ ! "$mode" =~ ^(date|datetime)$ ]]; then
+	echo "Error (Usage): $mode is not a valid mode (date, datetime)." >&2
 	exit 2
 fi
 
-if [[ "$1" != "-" && "$1" != "/dev/stdin" ]]; then
+if [[ "$input" != "-" && "$input" != "/dev/stdin" ]]; then
     #file
   if command -v sha256sum > /dev/null; then
-    checksum=$(sha256sum "$1" | cut -d ' ' -f 1)
+    checksum=$(sha256sum "$input" | cut -d ' ' -f 1)
   else
-    checksum=$(shasum -a 256 "$1" | cut -d ' ' -f 1)
+    checksum=$(shasum -a 256 "$input" | cut -d ' ' -f 1)
   fi
 else
     #standard in
@@ -43,17 +42,19 @@ else
 fi
 
 printf 'clean_aqi: started %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2
-printf 'clean_aqi: input %s\n' "$1" >&2
+printf 'clean_aqi: input %s\n' "$input" >&2
 printf 'clean_aqi: input sha256 %s\n' "$checksum" >&2
 
-mkdir -p "$2"
+mkdir -p "$outdir"
 
 #Creating temporary files
-tmp_outlier_step=$(mktemp "${2}/outlier_step.XXXXXX")
-tmp_good=$(mktemp "${2}/good.XXXXXX")
-tmp_caution=$(mktemp "${2}/caution.XXXXXX")
-tmp_rej=$(mktemp "${2}/rej.XXXXXX")
-trap 'rm -f "$tmp_outlier_step" "$tmp_good" "$tmp_caution" "$tmp_rej"' EXIT
+tmp_outlier_step=$(mktemp "${outdir}/outlier_step.XXXXXX")
+tmp_good=$(mktemp "${outdir}/good.XXXXXX")
+tmp_caution=$(mktemp "${outdir}/caution.XXXXXX")
+tmp_rej=$(mktemp "${outdir}/rej.XXXXXX")
+tmp_place=$(mktemp "${outdir}/place.XXXXXX")
+out_place=$(mktemp "${outdir}/out_place.XXXXXX")
+trap 'rm -f "$tmp_outlier_step" "$tmp_good" "$tmp_caution" "$tmp_rej" "$tmp_place" "$out_place"' EXIT
 
 separate_outliers() { #$1 is the input file, $2 is the key to check outliers on, $3 is the outlier file
 	head -n 1 "$1"
@@ -90,7 +91,7 @@ separate_outliers() { #$1 is the input file, $2 is the key to check outliers on,
 		ir = t10-b10
 		upperBound = t10 + 1.5 * ir
 		lowerBound = b10 - 1.5 * ir
-		
+
 		for (i=1; i<=count; i++){
 			if (nums[i]<lowerBound||nums[i]>upperBound){
 				print "outlier_field_" key, records[i] >> outliers
@@ -104,8 +105,8 @@ separate_outliers() { #$1 is the input file, $2 is the key to check outliers on,
 }
 
 #Assumes that the data was already normalized. some basic checks are in place, but none of the complex ones
-input_rows=$( "scripts/clean_quotes.sh" "$1" "$2" | \
-awk -F"," -v OFS="," -v rejected="$tmp_rej" -v caution="$tmp_caution" -v mode="$3" -v good="$tmp_good" '
+input_rows=$( "scripts/clean_quotes.sh" "$input" "$outdir" | \
+awk -F"," -v OFS="," -v rejected="$tmp_rej" -v caution="$tmp_caution" -v mode="$mode" -v good="$tmp_good" '
 {
 	gsub(/^[ \t]+|[ \t]+$/, "", $0) #spaces at start/end of line
 	gsub(/[ \t]*,[ \t]*/, ",", $0) #spaces at comas
@@ -115,7 +116,7 @@ NR == 1 {
 	if (mode=="date") {
 		if (NF != 18){
 			print "Error (Usage): Header does not match the normalized format for csvs with dates." > "/dev/stderr"
-			exitScript=1
+			exitScript=3
 			exit 3
 		}
 		expected_columns = 18
@@ -123,7 +124,7 @@ NR == 1 {
 	else {
 		if (NF != 19){
 			print "Error (Usage): Header does not match the normalized format for csvs with datetimes." > "/dev/stderr"
-			exitScript=1
+			exitScript=3
 			exit 3
 		}
 		expected_columns = 19
@@ -204,7 +205,7 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 			PM25=0
 		}
 		if (PM25>maxAqi){
-			maxAqi=PM25
+			maxAqi=int(PM25)
 		}
 	}
 	#PM10
@@ -233,7 +234,7 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 			PM10=0
 		}
 		if (PM10>maxAqi){
-			maxAqi=PM10
+			maxAqi=int(PM10)
 		}
 	}
 	if (pm25OrPm10>0){
@@ -262,7 +263,7 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 				NOx=0
 			}
 			if(NOx>maxAqi){
-				maxAqi = NOx
+				maxAqi = int(NOx)
 			}
 		}
 		#NH3
@@ -290,7 +291,7 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 				NH3=0
 			}
 			if (NH3>maxAqi){
-				maxAqi=NH3
+				maxAqi=int(NH3)
 			}
 		}
 		#CO
@@ -318,7 +319,7 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 				CO=0
 			}
 			if (CO>maxAqi){
-				maxAqi=CO
+				maxAqi=int(CO)
 			}
 		}
 		#SO2
@@ -346,7 +347,7 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 				SO2=0
 			}
 			if (SO2>maxAqi){
-				maxAqi=SO2
+				maxAqi=int(SO2)
 			}
 		}
 		#O3
@@ -364,20 +365,23 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 			else if ($11<=208){
 				O3=200+($11-168)*100/40
 			}
-			else if ($11<=748){
-				O3=300+($11-208)*100/539
+			else if ($11<=748){ #Calculating the formula, I noticed a discontinuity, so I substituted 539 with 540 to fix the discrepency
+				O3=300+($11-208)*100/540
 			}
 			else if ($11>748){ #Highly suspected that the -400 in the documentation is a typo.
-				O3=400+($11-748)*100/539
+				O3=400+($11-748)*100/540
+			}
+			else{
+				O3=0
 			}
 			if (O3>maxAqi){
-				maxAqi=O3
+				maxAqi=int(O3)
 			}
 		}
 		#AQI
 		if (aqiColumns>=3){
 			#Round and check how close the values are
-			maxAqi = int(maxAqi * 10 + 0.5) / 10
+			maxAqi = int(maxAqi + 0.5)
 			if ($15!=""){
 				if ($15>maxAqi){
 					smaller = maxAqi
@@ -387,7 +391,7 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 					smaller = $15
 					larger = maxAqi
 				}
-				if (larger-smaller>50){ #These occurances are not necessarily a sign of corrupted data. The data in the 
+				if (larger-smaller>50){ #These occurances are not necessarily a sign of corrupted/invalid data. The
 					warning = "major_aqi_conflict"
 				}
 				else if (larger-smaller>25){
@@ -418,8 +422,9 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 			newBucket = "Severe"
 		}
 		if ($16!=newBucket){
-			#calculated bucket and recorded bucket differ
-			warning = "aqi_bucket_conflict"
+			if($16!=""){ #calculated bucket and recorded bucket differ
+				warning = "aqi_bucket_conflict"
+			}
 			$16 = newBucket
 		}
 	}
@@ -444,7 +449,7 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 END {
 	if (NR == 0) exit 3
 	if (exitScript>0) exit exitScript
-	print NR
+	print NR - 1 # To account for header
 }
 ')
 
@@ -453,41 +458,55 @@ for col in {3..15}; do
   mv "$tmp_outlier_step" "$tmp_good"
 done
 
-good_rows=$(wc -l < "$tmp_good")
-caution_rows=$(wc -l < "$tmp_caution")
-rej_rows=$(wc -l < "$tmp_rej")
+#skips header
+good_rows=$(tail -n +2 < "$tmp_good" | wc -l)
+caution_rows=$(tail -n +2 < "$tmp_caution" | wc -l)
+rej_rows=$(tail -n +2 < "$tmp_rej" | wc -l)
 
-#-2 to account for header added
-if [[ $((good_rows + caution_rows + rej_rows - 2)) -ne $input_rows ]]; then
+if [[ $((good_rows + caution_rows + rej_rows)) -ne $input_rows ]]; then
   printf 'clean_aqi: row counts do not add up: input=%s accepted=%s caution=%s\n rejected=%s\n' "$input_rows" "$good_rows" "$caution_rows" "$rej_rows" >&2
   exit 1
 fi
-if [[ $good_rows -le 1 ]]; then
+if [[ $good_rows -le 0 ]]; then
   printf 'clean_aqi: no rows survived cleaning\n' >&2
   exit 1
 fi
 
+tail -n +2 "$tmp_good" | cut -d ',' -f 1,2 | LC_ALL=C sort -t ',' -k1,1 -k2,2 |
+  awk -F ',' -v OFS=',' '
+  {
+    count[$1]++
+    if (count[$1] == 1) firsttime[$1] = $2
+    lasttime[$1] = $2
+  }
+  END {
+    for (c in count) print c, firsttime[c], lasttime[c], count[c]
+  }' | LC_ALL=C sort -t ',' -k1,1 > "$tmp_place"
 
-printf "\nRow Counts:\n"
+printf 'Place,First%s,Last%s,Rows\n' "${mode}" "${mode}" > "$out_place"
+cat "$tmp_place" >> "$out_place"
+
+printf "\nRow Counts:\n">&2
 printf 'clean_aqi: input rows %s\n' "$input_rows" >&2
 printf 'clean_aqi: accepted rows %s\n' "$good_rows" >&2
 printf 'clean_aqi: caution rows %s\n' "$caution_rows" >&2
 printf 'clean_aqi: rejected rows %s\n' "$rej_rows" >&2
 
-chmod 644 "$tmp_good" "$tmp_caution" "$tmp_rej"
-mv "$tmp_good" "$2/clean_aqi_good.csv"
-mv "$tmp_caution" "$2/clean_aqi_caution.csv"
-mv "$tmp_rej" "$2/clean_aqi_rejected.csv"
+chmod 644 "$tmp_good" "$tmp_caution" "$tmp_rej" "$out_place"
+mv "$tmp_good" "${outdir}/clean_aqi_good.csv"
+mv "$tmp_caution" "${outdir}/clean_aqi_caution.csv"
+mv "$tmp_rej" "${outdir}/clean_aqi_rejected.csv"
+mv "$out_place" "${outdir}/places.csv"
 
-
-if [[ "$caution_rows" -gt 1 ]]; then
+place_count=$(awk 'END { print NR - 1 }' "${outdir}/places.csv")
+if [[ "$caution_rows" -gt 0 ]]; then
   printf 'clean_aqi: cautions by warning:\n' >&2
-  tail -n +2 "$2/clean_aqi_caution.csv" | cut -d ',' -f 1 | sort | uniq -c >&2
+  tail -n +2 "${outdir}/clean_aqi_caution.csv" | cut -d ',' -f 1 | sort | uniq -c >&2
 fi
 
-if [[ "$rej_rows" -gt 1 ]]; then
+if [[ "$rej_rows" -gt 0 ]]; then
   printf 'clean_aqi: rejects by reason:\n' >&2
-  tail -n +2 "$2/clean_aqi_rejected.csv" | cut -d ',' -f 1 | sort | uniq -c >&2
+  tail -n +2 "${outdir}/clean_aqi_rejected.csv" | cut -d ',' -f 1 | sort | uniq -c >&2
 fi
-
+printf 'clean_aqi: places %s\n' "$place_count" >&2
 printf 'clean_aqi: finished %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2

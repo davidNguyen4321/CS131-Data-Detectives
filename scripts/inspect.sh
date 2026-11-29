@@ -5,11 +5,9 @@
 
 set -euo pipefail
 
-
-script="scripts/inspect.sh"
-if [[ ! -r "$script" ]]; then
-  echo "Run this from the project root" >&2
-  exit 2
+if [[ ! -x "scripts/clean_quotes.sh" ]]; then
+	echo "Error (Permission): clean_quotes.sh is not executable. Please verify that scripts/clean_quotes.sh exists and is executable. (Run this from the project root)" >&2
+	exit 2
 fi
 
 #Validating command arguments
@@ -27,11 +25,6 @@ fi
 if [[ ! "$3" =~ ^[0-9]+$ ]]; then
     echo "Error (Usage): $3 is not a number." >&2
     exit 2
-fi
-
-if [[ ! -x "scripts/clean_quotes.sh" ]]; then
-	echo "Error (Permission): clean_quotes.sh is not executable. Please verify that scripts/clean_quotes.sh exists and is executable." >&2
-	exit 2
 fi
 
 #Never intended to be piped. DO NOT PIPE.
