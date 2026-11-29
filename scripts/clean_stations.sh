@@ -92,14 +92,12 @@ $3 == "" {
         print "invalid_status", $0 > rejected
         next
     }
-    #Get rid of clerical errors by inconsistent capitalization
-    key = toupper($1)
-    if (key in seen){
+    if ($1 in seen){
         print "duplicate_station", $0 > rejected
 	    next
     }
     else{
-        seen[key]=0
+        seen[$1]=0
         print $0 > good
     }
 }
@@ -128,7 +126,7 @@ awk -F ',' -v OFS=',' -v states="$tmp_state" '
 {
     city[$1]++
     state_station[$2]++
-    state_city[$2][$1]++
+    state_city[$2][$1]++ #does not check if city belongs to two different states because a city can be on a state boundary
 }
 END {
     for (c in city) print c, city[c]
@@ -162,4 +160,5 @@ if [[ "$rej_rows" -gt 0 ]]; then
 fi
 printf 'clean_stations: cities %s\n' "$city_count" >&2
 printf 'clean_stations: states %s\n' "$state_count" >&2
+printf 'clean_stations: wrote cities.csv, clean_stations_good.csv, clean_stations_rejected.csv, states.csv in %s\n' "$outdir" >&2
 printf 'clean_stations: finished %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2

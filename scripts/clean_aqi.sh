@@ -509,4 +509,5 @@ if [[ "$rej_rows" -gt 0 ]]; then
   tail -n +2 "${outdir}/clean_aqi_rejected.csv" | cut -d ',' -f 1 | sort | uniq -c >&2
 fi
 printf 'clean_aqi: places %s\n' "$place_count" >&2
+printf 'clean_aqi: wrote clean_aqi_caution.csv, clean_aqi_good.csv, clean_aqi_rejected.csv, places.csv in %s\n' "$outdir" >&2
 printf 'clean_aqi: finished %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2
