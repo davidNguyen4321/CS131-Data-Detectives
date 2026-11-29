@@ -27,8 +27,8 @@ trap 'rm -rf "$tmp"' EXIT
 
 headerUnnormalized="City,Date,PM2.5,PM10,NO,NO2,NOx,NH3,CO,SO2,O3,Benzene,Toluene,Xylene,AQI,AQI_Bucket"
 headerNormalized="City,Date,PM2.5,PM10,NO,NO2,NOx,NH3,CO,SO2,O3,Benzene,Toluene,Xylene,AQI,AQI_Bucket,Year,Month"
-#Exists until a normalize nethod exists for datetime
-headerDatetime="City,Datetime,PM2.5,PM10,NO,NO2,NOx,NH3,CO,SO2,O3,Benzene,Toluene,Xylene,AQI,AQI_Bucket,Year,Month,Hour"
+headerDatetimeUnnormalized="City,Datetime,PM2.5,PM10,NO,NO2,NOx,NH3,CO,SO2,O3,Benzene,Toluene,Xylene,AQI,AQI_Bucket"
+headerDatetimeNormalized="City,Datetime,PM2.5,PM10,NO,NO2,NOx,NH3,CO,SO2,O3,Benzene,Toluene,Xylene,AQI,AQI_Bucket,Year,Month,Hour"
 passed=0
 failed=0
 
@@ -46,15 +46,25 @@ check() {
 # run_pipeline INPUT OUTDIR MODE: runs normalize then clean_aqi
 run_pipeline() {
   local status=0
-  bash "$scriptNormalize" "$1" "$2" 2> "${2}_normalize.log"
-  bash "$scriptCleanAqi" "${2}/city_day_normalized.csv" "$2" "$3" 2> "${2}_clean_aqi.log" || status=$?
+  local tmp="$1"
+  local input="$2"
+  local output="$3"
+  local outdir="${tmp}/${output}"
+  local mode="$4"
+  bash "$scriptNormalize" "${tmp}/${input}.csv" "${outdir}" 2> "${outdir}_normalize.log"
+  bash "$scriptCleanAqi" "${outdir}/${input}_normalized.csv" "${outdir}" "${mode}" 2> "${outdir}_clean_aqi.log" || status=$?
   echo "$status"
 }
 
 # run_direct INPUT OUTDIR MODE: runs clean_aqi
 run_clean_aqi() {
   local status=0
-  bash "$scriptCleanAqi" "$1" "$2" "$3" 2> "${2}_clean_aqi.log" || status=$?
+  local tmp="$1"
+  local input="$2"
+  local output="$3"
+  local outdir="${tmp}/${output}"
+  local mode="$4"
+  bash "$scriptCleanAqi" "${tmp}/${input}" "${outdir}" "${mode}" 2> "${outdir}_clean_aqi.log" || status=$?
   echo "$status"
 }
 
@@ -67,7 +77,7 @@ good="$tmp/out1/clean_aqi_good.csv"
 caution="$tmp/out1/clean_aqi_caution.csv"
 rejected="$tmp/out1/clean_aqi_rejected.csv"
 
-check "t1 pipeline exit status 0" "0" "$(run_pipeline "$tmp/t1.csv" "$tmp/out1" "date")"
+check "t1 pipeline exit status 0" "0" "$(run_pipeline "$tmp" "t1" "out1" "date")"
 check "t1 one row good" "1" "$(tail -n +2 "$good" | awk 'END { print NR }')"
 check "t1 no row caution" "0" "$(tail -n +2 "$caution" | awk 'END { print NR }')"
 check "t1 one row rejected" "1" "$(tail -n +2 "$rejected" | awk 'END { print NR }')"
@@ -87,9 +97,9 @@ no_mode_status=0
 #Manually run because function requires a mode
 bash "$scriptCleanAqi" "$tmp/t2_valid.csv" "$tmp/out2_args" 2>/dev/null || no_mode_status=$?
 check "t2 missing mode arg status 2" "2" "$no_mode_status"
-check "t2 unreadable input status 2" "2" "$(run_clean_aqi "$tmp/does_not_exist.csv" "$tmp/out2_missing" "date")"
-check "t2 invalid mode status 2" "2" "$(run_clean_aqi "$tmp/t2.csv" "$tmp/out2_mode" "hourly")"
-check "t2 wrong column count for date mode status 3" "3" "$(run_clean_aqi "$tmp/t2.csv" "$tmp/out2_header" "datetime")"
+check "t2 unreadable input status 2" "2" "$(run_clean_aqi "$tmp" "does_not_exist.csv" "out2_missing" "date")"
+check "t2 invalid mode status 2" "2" "$(run_clean_aqi "$tmp" "t2.csv" "out2_mode" "hourly")"
+check "t2 wrong column count for date mode status 3" "3" "$(run_clean_aqi "$tmp" "t2.csv" "out2_header" "datetime")"
 
 # Test 3: Breakpoints and outliers and caution and rejected okay theres a decent amount
 
@@ -106,7 +116,7 @@ printf 'NH3City,2016-01-07,30,,,,,1200,1,,,,,,300,Poor,2016,01\n' >> "$tmp/t3.cs
 printf 'NOxCity,2016-01-08,30,,,,400,,1,,,,,,400,Very Poor,2016,01\n' >> "$tmp/t3.csv"
 
 #I should probably write a function to automate this
-check "t3 breakpoints exit status 0" "0" "$(run_clean_aqi "$tmp/t3.csv" "$tmp/out3" "date")"
+check "t3 breakpoints exit status 0" "0" "$(run_clean_aqi "$tmp" "t3.csv" "out3" "date")"
 
 check "t3 6 rows in good" "6" "$(tail -n +2 "$tmp/out3/clean_aqi_good.csv" | awk 'END { print NR }')"
 check "t3 Good boundary in good (50)" "50,Good" "$(awk -F',' '$1=="GoodCity" {print $15","$16}' "$tmp/out3/clean_aqi_good.csv")"
@@ -144,7 +154,7 @@ printf 'LessThanThreePollutants,2017-01-01,90,,,,40,,,,,,,,75,Satisfactory,2017,
 printf 'NoPM,2017-01-02,,,,,400,1200,17,1600,748,,,,60,Satisfactory,2017,01\n' >> "$tmp/t4.csv"
 printf 'BlankAQI,2017-01-03,30,,,,40,,1,,,,,,,,2017,01\n' >> "$tmp/t4.csv"
 
-check "t4 prerequisites exit status 0" "0" "$(run_clean_aqi "$tmp/t4.csv" "$tmp/out4" "date")"
+check "t4 prerequisites exit status 0" "0" "$(run_clean_aqi "$tmp" "t4.csv" "out4" "date")"
 check "t4 <3 pollutants and original aqi" "75,Satisfactory" "$(awk -F',' '$1=="LessThanThreePollutants" {print $15","$16}' "$tmp/out4/clean_aqi_good.csv")"
 check "t4 missing PM and original aqi" "60,Satisfactory" "$(awk -F',' '$1=="NoPM" {print $15","$16}' "$tmp/out4/clean_aqi_good.csv")"
 check "t4 blank AQI is updated" "50,Good" "$(awk -F',' '$1=="BlankAQI" {print $15","$16}' "$tmp/out4/clean_aqi_good.csv")"
@@ -157,7 +167,7 @@ printf 'BucketCity,2018-01-03,30,50,,,40,,,,,,,,50,Severe,2018,01\n' >> "$tmp/t5
 #Exissts purely so that doesn't exit from there being no valid rows
 printf 'ValidCity,2018-01-04,30,50,,,40,,,,,,,,49,Good,2018,01\n' >> "$tmp/t5.csv"
 
-check "t5 caution exit status 0" "0" "$(run_clean_aqi "$tmp/t5.csv" "$tmp/out5" "date")"
+check "t5 caution exit status 0" "0" "$(run_clean_aqi "$tmp" "t5.csv" "out5" "date")"
 check "t5 minor_aqi_conflict " "minor_aqi_conflict,MinorCity,50,Good" "$(awk -F',' '$2=="MinorCity" {print $1","$2","$16","$17}' "$tmp/out5/clean_aqi_caution.csv")"
 check "t5 major_aqi_conflict " "major_aqi_conflict,MajorCity,50,Good" "$(awk -F',' '$2=="MajorCity" {print $1","$2","$16","$17}' "$tmp/out5/clean_aqi_caution.csv")"
 check "t5 aqi_bucket_conflict " "aqi_bucket_conflict,BucketCity,50,Good" "$(awk -F',' '$2=="BucketCity" {print $1","$2","$16","$17}' "$tmp/out5/clean_aqi_caution.csv")"
@@ -173,7 +183,7 @@ printf 'MinorCity,2018-01-01,30,50,,,40,,,,,,,,80,Good,2018,01\n' >> "$tmp/t6.cs
 printf 'MajorCity,2018-01-02,30,50,,,40,,,,,,,,120,Good,2018,01\n' >> "$tmp/t6.csv"
 printf 'BucketCity,2018-01-03,30,50,,,40,,,,,,,,50,Severe,2018,01\n' >> "$tmp/t6.csv"
 
-check "t6 caution exit status 1" "1" "$(run_clean_aqi "$tmp/t6.csv" "$tmp/out6" "date")"
+check "t6 caution exit status 1" "1" "$(run_clean_aqi "$tmp" "t6.csv" "out6" "date")"
 [ ! -e "$tmp/out6/clean_aqi_good.csv" ] && status2=0 || status2=$?
 check "t6 good does not exist" "0" "$status2"
 [ ! -e "$tmp/out6/clean_aqi_caution.csv" ] && status2=0 || status2=$?
@@ -194,7 +204,7 @@ printf 'NonNum,2019-01-01,xyz,,,,,,,,,,,,50,Good,2019,01\n' >> "$tmp/t7.csv"
 printf 'NegNum,2019-01-01,-5.2,,,,,,,,,,,,50,Good,2019,01\n' >> "$tmp/t7.csv"
 printf 'BadBucket,2019-01-01,10,,,,,,,,,,,,,Hazardous,2019,01\n' >> "$tmp/t7.csv"
 
-check "t7 zero good rows status 1" "1" "$(run_clean_aqi "$tmp/t7.csv" "$tmp/out7_empty" "date")"
+check "t7 zero good rows status 1" "1" "$(run_clean_aqi "$tmp" "t7.csv" "out7_empty" "date")"
 [ ! -e "$tmp/out7/clean_aqi_good.csv" ] && status2=0 || status2=$?
 check "t7 good does not exist" "0" "$status2"
 [ ! -e "$tmp/out7/clean_aqi_caution.csv" ] && status2=0 || status2=$?
@@ -205,7 +215,7 @@ check "t7 rejected does not exist" "0" "$status2"
 check "t7 places does not exist" "0" "$status2"
 
 printf 'NotRejectedPlease,2018-01-04,30,50,,,40,,,,,,,,49,Good,2018,01\n' >> "$tmp/t7.csv"
-check "t7 with one good status 0" "0" "$(run_clean_aqi "$tmp/t7.csv" "$tmp/out7" "date")"
+check "t7 with one good status 0" "0" "$(run_clean_aqi "$tmp" "t7.csv" "out7" "date")"
 check "t7 field_count_4" "1" "$(grep -c '^field_count_4,' "$tmp/out7/clean_aqi_rejected.csv" || true)"
 check "t7 missing_key" "1" "$(grep -c '^missing_key,' "$tmp/out7/clean_aqi_rejected.csv" || true)"
 check "t7 invalid_date" "1" "$(grep -c '^invalid_date,' "$tmp/out7/clean_aqi_rejected.csv" || true)"
@@ -237,14 +247,14 @@ done
 printf 'Name,2020-01-10,30,,,,,,,,,999.0,,,50,Good,2020,01\n' >> "$tmp/t8.csv"
 printf 'DifferentName,2020-02-01,30,,,,,,,,,1.1,,,50,Good,2020,02\n' >> "$tmp/t8.csv"
 
-check "t8 outlier exit status 0" "0" "$(run_clean_aqi "$tmp/t8.csv" "$tmp/out8" "date")"
+check "t8 outlier exit status 0" "0" "$(run_clean_aqi "$tmp" "t8.csv" "out8" "date")"
 check "t8 outlier in caution" "1" "$(grep -c '^outlier_field_12,Name,2020-01-10,' "$tmp/out8/clean_aqi_caution.csv" || true)"
 check "t8 places.csv header" "Place,Firstdate,Lastdate,Rows" "$(head -n 1 "$tmp/out8/places.csv")"
 check "t8 places.csv name summary" "Name,2020-01-01,2020-01-09,9" "$(grep '^Name,' "$tmp/out8/places.csv")"
 check "t8 places.csv differentname summary" "DifferentName,2020-02-01,2020-02-01,1" "$(grep '^DifferentName,' "$tmp/out8/places.csv")"
 
 #9: datetime
-printf '%s\n' "$headerDatetime" > "$tmp/t9.csv"
+printf '%s\n' "$headerDatetimeNormalized" > "$tmp/t9.csv"
 printf 'Mumbai,2020-05-01 14:00:00,30,50,,,40,,,,,,,,50,Good,2020,05,14\n' >> "$tmp/t9.csv"
 printf 'Mumbai,2020-05-01 15:00:00,30,50,,,40,,,,,,,,50,Good,2020,05,bad\n' >> "$tmp/t9.csv"
 
@@ -262,14 +272,19 @@ printf 'Kolkata,2020-06-15,30,50,,,40,,,,,,,,50,Good,2020,06\n' >> "$tmp/t10.csv
 printf 'Chennai,2020-06-16,60,50,,,40,,,,,,,,100,Satisfactory,2020,06\n' >> "$tmp/t10.csv"
 
 #normal
-check "t10 normal exit status 0" "0" "$(run_clean_aqi "$tmp/t10.csv" "$tmp/out10_normal" "date")"
+check "t10 normal exit status 0" "0" "$(run_clean_aqi "$tmp" "t10.csv" "out10_normal" "date")"
 check "t10 normal produces 2 good rows" "2" "$(tail -n +2 "$tmp/out10_normal/clean_aqi_good.csv" | awk 'END { print NR }')"
 check "t10 normal Kolkata output" "Kolkata,2020-06-15,30,50,,,40,,,,,,,,50,Good,2020,06" "$(grep '^Kolkata,' "$tmp/out10_normal/clean_aqi_good.csv")"
 
 #normal2
-check "t10 normal2 exit status 0" "0" "$(run_clean_aqi "$tmp/t10.csv" "$tmp/out10_normal2" "date")"
+check "t10 normal2 exit status 0" "0" "$(run_clean_aqi "$tmp" "t10.csv" "out10_normal2" "date")"
 check "t10 normal2 produces 2 good rows" "2" "$(tail -n +2 "$tmp/out10_normal2/clean_aqi_good.csv" | awk 'END { print NR }')"
 check "t10 normal2 Kolkata output" "Kolkata,2020-06-15,30,50,,,40,,,,,,,,50,Good,2020,06" "$(grep '^Kolkata,' "$tmp/out10_normal2/clean_aqi_good.csv")"
+
+#normal3
+check "t10 normal3 exit status 0" "0" "$(run_clean_aqi "$tmp" "out10_normal2/clean_aqi_good.csv" "out10_normal3" "date")"
+check "t10 normal3 produces 2 good rows" "2" "$(tail -n +2 "$tmp/out10_normal3/clean_aqi_good.csv" | awk 'END { print NR }')"
+check "t10 normal3 Kolkata output" "Kolkata,2020-06-15,30,50,,,40,,,,,,,,50,Good,2020,06" "$(grep '^Kolkata,' "$tmp/out10_normal3/clean_aqi_good.csv")"
 
 # -
 pipe_dash_status=0
@@ -288,17 +303,45 @@ check "t10 pipe via '/dev/stdin' produces 2 good rows" "2" "$(tail -n +2 "$tmp/o
 check "t10 pipe via '/dev/stdin' Chennai output" "Chennai,2020-06-16,60,50,,,40,,,,,,,,100,Satisfactory,2020,06" "$(grep '^Chennai,' "$tmp/out10_dev/clean_aqi_good.csv")"
 
 check "t10 normal normal2 good" "" "$(diff "$tmp/out10_normal/clean_aqi_good.csv" "$tmp/out10_normal2/clean_aqi_good.csv")"
-check "t10 normal2 dash good" "" "$(diff "$tmp/out10_normal2/clean_aqi_good.csv" "$tmp/out10_dash/clean_aqi_good.csv")"
+check "t10 normal2 normal3 good" "" "$(diff "$tmp/out10_normal2/clean_aqi_good.csv" "$tmp/out10_normal3/clean_aqi_good.csv")"
+check "t10 normal3 dash good" "" "$(diff "$tmp/out10_normal3/clean_aqi_good.csv" "$tmp/out10_dash/clean_aqi_good.csv")"
 check "t10 dash dev good" "" "$(diff "$tmp/out10_dash/clean_aqi_good.csv" "$tmp/out10_dev/clean_aqi_good.csv")"
+
 check "t10 normal normal2 caution" "" "$(diff "$tmp/out10_normal/clean_aqi_caution.csv" "$tmp/out10_normal2/clean_aqi_caution.csv")"
-check "t10 normal2 dash caution" "" "$(diff "$tmp/out10_normal2/clean_aqi_caution.csv" "$tmp/out10_dash/clean_aqi_caution.csv")"
+check "t10 normal2 normal3 caution" "" "$(diff "$tmp/out10_normal2/clean_aqi_caution.csv" "$tmp/out10_normal3/clean_aqi_caution.csv")"
+check "t10 normal3 dash caution" "" "$(diff "$tmp/out10_normal3/clean_aqi_caution.csv" "$tmp/out10_dash/clean_aqi_caution.csv")"
 check "t10 dash dev caution" "" "$(diff "$tmp/out10_dash/clean_aqi_caution.csv" "$tmp/out10_dev/clean_aqi_caution.csv")"
+
 check "t10 normal normal2 rejected" "" "$(diff "$tmp/out10_normal/clean_aqi_rejected.csv" "$tmp/out10_normal2/clean_aqi_rejected.csv")"
-check "t10 normal2 dash rejected" "" "$(diff "$tmp/out10_normal2/clean_aqi_rejected.csv" "$tmp/out10_dash/clean_aqi_rejected.csv")"
+check "t10 normal2 normal3 rejected" "" "$(diff "$tmp/out10_normal2/clean_aqi_rejected.csv" "$tmp/out10_normal3/clean_aqi_rejected.csv")"
+check "t10 normal3 dash rejected" "" "$(diff "$tmp/out10_normal3/clean_aqi_rejected.csv" "$tmp/out10_dash/clean_aqi_rejected.csv")"
 check "t10 dash dev rejected" "" "$(diff "$tmp/out10_dash/clean_aqi_rejected.csv" "$tmp/out10_dev/clean_aqi_rejected.csv")"
+
 check "t10 normal normal2 places" "" "$(diff "$tmp/out10_normal/places.csv" "$tmp/out10_normal2/places.csv")"
-check "t10 normal2 dash places" "" "$(diff "$tmp/out10_normal2/places.csv" "$tmp/out10_dash/places.csv")"
+check "t10 normal2 normal3 places" "" "$(diff "$tmp/out10_normal2/places.csv" "$tmp/out10_normal3/places.csv")"
+check "t10 normal3 dash places" "" "$(diff "$tmp/out10_normal3/places.csv" "$tmp/out10_dash/places.csv")"
 check "t10 dash dev places" "" "$(diff "$tmp/out10_dash/places.csv" "$tmp/out10_dev/places.csv")"
+
+# 11 Normalize with datetime
+printf '%s\r\n' "$headerDatetimeUnnormalized" > "$tmp/t11.csv"
+printf 'Delhi,1/2/15 8:30:00,35.81,51.71,22.9,27.43,52.33,22.9,0.71,1.14,15.75,,,,62,Satisfactory\r\n' >> "$tmp/t11.csv"
+printf 'Agra,12/31/19 10:20:00,,,,,,,,,,,,,,\r\n' >> "$tmp/t11.csv"
+
+good="$tmp/out11/clean_aqi_good.csv"
+caution="$tmp/out11/clean_aqi_caution.csv"
+rejected="$tmp/out11/clean_aqi_rejected.csv"
+
+check "t11 pipeline exit status 0" "0" "$(run_pipeline "$tmp" "t11" "out11" "datetime")"
+check "t11 one row good" "1" "$(tail -n +2 "$good" | awk 'END { print NR }')"
+check "t11 no row caution" "0" "$(tail -n +2 "$caution" | awk 'END { print NR }')"
+check "t11 one row rejected" "1" "$(tail -n +2 "$rejected" | awk 'END { print NR }')"
+check "t11 no \\r left good" "0" "$(grep -c $'\r' "$good" || true)"
+check "t11 no \\r left caution" "0" "$(grep -c $'\r' "$caution" || true)"
+check "t11 no \\r left rejected" "0" "$(grep -c $'\r' "$rejected" || true)"
+check "t11 calculation Delhi" "Delhi,2015-01-02 08:30:00,35.81,51.71,22.9,27.43,52.33,22.9,0.71,1.14,15.75,,,,65,Satisfactory,2015,01,08" "$(grep '^Delhi' "$good")"
+check "t11 blanks stay blank" "no_data,Agra,2019-12-31 10:20:00,,,,,,,,,,,,,,,2019,12,10" "$(grep '^no_data' "$rejected")"
+check "t11 places Delhi " "2015-01-02 08:30:00,2015-01-02 08:30:00,1" "$(awk -F',' '$1=="Delhi" {print $2","$3","$4}' "$tmp/out11/places.csv")"
+check "t11 places Agra " "" "$(awk -F',' '$1=="Agra" {print $2","$3","$4}' "$tmp/out11/places.csv")"
 
 printf '\n%s passed, %s failed\n' "$passed" "$failed"
 if [[ $failed -gt 0 ]]; then

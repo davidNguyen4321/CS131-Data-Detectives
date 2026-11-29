@@ -42,9 +42,9 @@ run_clean_stations() {
   echo "$status"
 }
 
-# Test 1: Windows line endings, byte mark, no final newline, inactive/active/empty, whitespace
+# Test 1: Windows line endings, byte mark, no final newline, inactive/active/empty, whitespace, quotations
 printf '\xef\xbb\xbf%s\r\n' "$header" > "$tmp/t1.csv"
-printf 'S1,Name    ,City1,State1    ,\r\n' >> "$tmp/t1.csv"
+printf 'S1,N"am,e"    ,"Ci,ty1","State,1  "  ,"  "\r\n' >> "$tmp/t1.csv"
 printf 'S2     ,Name,   City1,State1,Active\n' >> "$tmp/t1.csv"
 printf 'S3,         Name,City1   ,   State1,inactive          ' >> "$tmp/t1.csv"
 out="$tmp/out1/clean_stations_good.csv"
@@ -54,7 +54,7 @@ check "t1 three rows" "3" "$(tail -n +2 "$out" | awk 'END { print NR }')"
 check "t1 header" "$header" "$(head -n 1 "$out")"
 check "t1 no \\r left" "0" "$(grep -c $'\r' "$out" || true)"
 check "t1 no \xef\xbb\xbf left" "0" "$(grep -c $'\xef\xbb\xbf' "$out" || true)"
-check "t1 blank status" "S1,Name,City1,State1," "$(grep '^S1' "$out")"
+check "t1 blank status, quotations" "S1,Name,City1,State1," "$(grep '^S1' "$out")"
 check "t1 active status" "S2,Name,City1,State1,Active" "$(grep '^S2' "$out")"
 check "t1 inactive status" "S3,Name,City1,State1," "$(grep '^S3' "$out")"
 check "t1 header rejected" "Reason,$header" "$(head -n 1 "$tmp/out1/clean_stations_rejected.csv")"
@@ -172,10 +172,82 @@ check "t4b header state" "State,Cities,Stations" "$(head -n 1 "$tmp/out4b/states
 check "t4b 1 state" "1" "$(tail -n +2 "$tmp/out4b/states.csv" | awk 'END { print NR }')"
 check "t4b state matches" "State1,1,3" "$(tail -n +2 "$tmp/out4b/states.csv")"
 
+outc="$tmp/out4c/clean_stations_good.csv"
+
+check "t4 2nd run exit status 0" "0" "$(run_clean_stations "$tmp/out4a/clean_stations_good.csv" "$tmp/out4c")"
+check "t4 2nd run three rows" "3" "$(tail -n +2 "$outc" | awk 'END { print NR }')"
+check "t4 2nd run header" "$header" "$(head -n 1 "$outc")"
+check "t4 2nd run no \\r left" "0" "$(grep -c $'\r' "$outc" || true)"
+check "t4 2nd run no \xef\xbb\xbf left" "0" "$(grep -c $'\xef\xbb\xbf' "$outc" || true)"
+check "t4 2nd run blank status" "S1,Name,City1,State1," "$(grep '^S1' "$outc")"
+check "t4 2nd run active status" "S2,Name,City1,State1,Active" "$(grep '^S2' "$outc")"
+check "t4 2nd run inactive status" "S3,Name,City1,State1," "$(grep '^S3' "$outc")"
+check "t4 2nd run header rejected" "Reason,$header" "$(head -n 1 "$tmp/out4c/clean_stations_rejected.csv")"
+check "t4 2nd run no rows rejected" "0" "$(tail -n +2 "$tmp/out4c/clean_stations_rejected.csv" | awk 'END { print NR }')"
+check "t4 2nd run header city" "City,Stations" "$(head -n 1 "$tmp/out4c/cities.csv")"
+check "t4 2nd run 1 city" "1" "$(tail -n +2 "$tmp/out4c/cities.csv" | awk 'END { print NR }')"
+check "t4 2nd run city matches" "City1,3" "$(tail -n +2 "$tmp/out4c/cities.csv")"
+check "t4 2nd run header state" "State,Cities,Stations" "$(head -n 1 "$tmp/out4c/states.csv")"
+check "t4 2nd run 1 state" "1" "$(tail -n +2 "$tmp/out4c/states.csv" | awk 'END { print NR }')"
+check "t4 2nd run state matches" "State1,1,3" "$(tail -n +2 "$tmp/out4c/states.csv")"
+
 check "t4 a b good" "" "$(diff "$out" "$outb")"
+check "t4 a c good" "" "$(diff "$out" "$outc")"
 check "t4 a b rejected" "" "$(diff "$tmp/out4a/clean_stations_rejected.csv" "$tmp/out4b/clean_stations_rejected.csv")"
+check "t4 a c rejected" "" "$(diff "$tmp/out4a/clean_stations_rejected.csv" "$tmp/out4c/clean_stations_rejected.csv")"
 check "t4 a b cities" "" "$(diff "$tmp/out4a/cities.csv" "$tmp/out4b/cities.csv")"
+check "t4 a c cities" "" "$(diff "$tmp/out4a/cities.csv" "$tmp/out4c/cities.csv")"
 check "t4 a b states" "" "$(diff "$tmp/out4a/states.csv" "$tmp/out4b/states.csv")"
+check "t4 a c states" "" "$(diff "$tmp/out4a/states.csv" "$tmp/out4c/states.csv")"
+
+# 5 Pipe
+printf '\xef\xbb\xbf%s\r\n' "$header" > "$tmp/t5.csv"
+printf 'S1,N"am,e"    ,"Ci,ty1","State,1  "  ,"  "\r\n' >> "$tmp/t5.csv"
+printf 'S2     ,Name,   City1,State1,Active\n' >> "$tmp/t5.csv"
+printf 'S3,         Name,City1   ,   State1,inactive          ' >> "$tmp/t5.csv"
+out="$tmp/out5_dash/clean_stations_good.csv"
+# -
+pipe_dash_status=0
+cat "$tmp/t5.csv" | bash "$scriptCleanStations" "-" "$tmp/out5_dash" 2> "$tmp/out5_dash.log" || pipe_dash_status=$?
+check "t5 pipe via '-' exit status 0" "0" "$pipe_dash_status"
+check "t5 pipe via '-' logs stdin checksum" "1" "$(grep -c 'clean_stations: input sha256 stdin' "$tmp/out5_dash.log" || true)"
+check "t5 pipe via '-' three rows" "3" "$(tail -n +2 "$out" | awk 'END { print NR }')"
+check "t5 pipe via '-' header" "$header" "$(head -n 1 "$out")"
+check "t5 pipe via '-' no \\r left" "0" "$(grep -c $'\r' "$out" || true)"
+check "t5 pipe via '-' no \xef\xbb\xbf left" "0" "$(grep -c $'\xef\xbb\xbf' "$out" || true)"
+check "t5 pipe via '-' blank status, quotations" "S1,Name,City1,State1," "$(grep '^S1' "$out")"
+check "t5 pipe via '-' active status" "S2,Name,City1,State1,Active" "$(grep '^S2' "$out")"
+check "t5 pipe via '-' inactive status" "S3,Name,City1,State1," "$(grep '^S3' "$out")"
+check "t5 pipe via '-' header rejected" "Reason,$header" "$(head -n 1 "$tmp/out5_dash/clean_stations_rejected.csv")"
+check "t5 pipe via '-' no rows rejected" "0" "$(tail -n +2 "$tmp/out5_dash/clean_stations_rejected.csv" | awk 'END { print NR }')"
+check "t5 pipe via '-' header city" "City,Stations" "$(head -n 1 "$tmp/out5_dash/cities.csv")"
+check "t5 pipe via '-' 1 city" "1" "$(tail -n +2 "$tmp/out5_dash/cities.csv" | awk 'END { print NR }')"
+check "t5 pipe via '-' city matches" "City1,3" "$(tail -n +2 "$tmp/out5_dash/cities.csv")"
+check "t5 pipe via '-' header state" "State,Cities,Stations" "$(head -n 1 "$tmp/out5_dash/states.csv")"
+check "t5 pipe via '-' 1 state" "1" "$(tail -n +2 "$tmp/out5_dash/states.csv" | awk 'END { print NR }')"
+check "t5 pipe via '-' state matches" "State1,1,3" "$(tail -n +2 "$tmp/out5_dash/states.csv")"
+
+# standard in
+outdev="$tmp/out5_dev/clean_stations_good.csv"
+pipe_dev_status=0
+cat "$tmp/t5.csv" | bash "$scriptCleanStations" "/dev/stdin" "$tmp/out5_dev" 2> "$tmp/out5_dev.log" || pipe_dev_status=$?
+check "t5 pipe via '/dev/stdin' exit status 0" "0" "$pipe_dev_status"
+check "t5 pipe via '/dev/stdin' logs stdin checksum" "1" "$(grep -c 'clean_stations: input sha256 stdin' "$tmp/out5_dev.log" || true)"
+check "t5 pipe via '/dev/stdin' three rows" "3" "$(tail -n +2 "$outdev" | awk 'END { print NR }')"
+check "t5 pipe via '/dev/stdin' header" "$header" "$(head -n 1 "$outdev")"
+check "t5 pipe via '/dev/stdin' no \\r left" "0" "$(grep -c $'\r' "$outdev" || true)"
+check "t5 pipe via '/dev/stdin' no \xef\xbb\xbf left" "0" "$(grep -c $'\xef\xbb\xbf' "$outdev" || true)"
+check "t5 pipe via '/dev/stdin' blank status, quotations" "S1,Name,City1,State1," "$(grep '^S1' "$outdev")"
+check "t5 pipe via '/dev/stdin' active status" "S2,Name,City1,State1,Active" "$(grep '^S2' "$outdev")"
+check "t5 pipe via '/dev/stdin' inactive status" "S3,Name,City1,State1," "$(grep '^S3' "$outdev")"
+check "t5 pipe via '/dev/stdin' header rejected" "Reason,$header" "$(head -n 1 "$tmp/out5_dev/clean_stations_rejected.csv")"
+check "t5 pipe via '/dev/stdin' no rows rejected" "0" "$(tail -n +2 "$tmp/out5_dev/clean_stations_rejected.csv" | awk 'END { print NR }')"
+check "t5 pipe via '/dev/stdin' header city" "City,Stations" "$(head -n 1 "$tmp/out5_dev/cities.csv")"
+check "t5 pipe via '/dev/stdin' 1 city" "1" "$(tail -n +2 "$tmp/out5_dev/cities.csv" | awk 'END { print NR }')"
+check "t5 pipe via '/dev/stdin' city matches" "City1,3" "$(tail -n +2 "$tmp/out5_dev/cities.csv")"
+check "t5 pipe via '/dev/stdin' header state" "State,Cities,Stations" "$(head -n 1 "$tmp/out5_dev/states.csv")"
+check "t5 pipe via '/dev/stdin' 1 state" "1" "$(tail -n +2 "$tmp/out5_dev/states.csv" | awk 'END { print NR }')"
+check "t5 pipe via '/dev/stdin' state matches" "State1,1,3" "$(tail -n +2 "$tmp/out5_dev/states.csv")"
 
 printf '\n%s passed, %s failed\n' "$passed" "$failed"
 if [[ $failed -gt 0 ]]; then
