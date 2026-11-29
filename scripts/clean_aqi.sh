@@ -42,9 +42,9 @@ else
   checksum="stdin"
 fi
 
-printf 'clean: started %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2
-printf 'clean: input %s\n' "$1" >&2
-printf 'clean: input sha256 %s\n' "$checksum" >&2
+printf 'clean_aqi: started %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2
+printf 'clean_aqi: input %s\n' "$1" >&2
+printf 'clean_aqi: input sha256 %s\n' "$checksum" >&2
 
 mkdir -p "$2"
 
@@ -76,20 +76,20 @@ separate_outliers() { #$1 is the input file, $2 is the key to check outliers on,
 			}
 			exit
 		}
-		#IQR method to separate
-		q1Pos = int(0.25 * count)
-		if (q1Pos<1){
-			q1Pos=1
+		# Excluding the 10% percentiles that skew too far off (modified iqr)
+		bottom10Pos = int(0.1 * count)
+		if (bottom10Pos<1){
+			bottom10Pos=1
 		}
-    	q3Pos = int(0.75 * count)
-		if (q3Pos<1){
-			q3Pos=1
+    	top10Pos = int(0.9 * count)
+		if (top10Pos<1){
+			top10Pos=1
 		}
-		q1 = nums[q1Pos]
-		q3 = nums[q3Pos]
-		iqr = q3-q1
-		upperBound = q3 + 1.5 * iqr
-		lowerBound = q1 - 1.5 * iqr
+		b10 = nums[bottom10Pos]
+		t10 = nums[top10Pos]
+		ir = t10-b10
+		upperBound = t10 + 1.5 * ir
+		lowerBound = b10 - 1.5 * ir
 		
 		for (i=1; i<=count; i++){
 			if (nums[i]<lowerBound||nums[i]>upperBound){
@@ -387,7 +387,7 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 					smaller = $15
 					larger = maxAqi
 				}
-				if (larger-smaller>50){
+				if (larger-smaller>50){ #These occurances are not necessarily a sign of corrupted data. The data in the 
 					warning = "major_aqi_conflict"
 				}
 				else if (larger-smaller>25){
@@ -396,14 +396,6 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 			}
 			$15=maxAqi
 		}
-		else {
-			#Not enough non-null data columns are present
-			warning = "aqi_unverifiable"
-		}
-	}
-	else {
-		#Neither PM2.5 nor PM10 are present
-		warning = "aqi_unverifiable"
 	}
 	if ($15!=""){
 		#Re-classifying
@@ -430,10 +422,6 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 			warning = "aqi_bucket_conflict"
 			$16 = newBucket
 		}
-	}
-	else{
-		#aqi is missing and cannot verify bucket
-		warning = "aqi_bucket_unverifiable"
 	}
 	if ($16 ~ /^(Good|Satisfactory|Moderate|Poor|Very Poor|Severe)$/) {
 		nonNullDataColumns++
@@ -490,5 +478,16 @@ chmod 644 "$tmp_good" "$tmp_caution" "$tmp_rej"
 mv "$tmp_good" "$2/clean_aqi_good.csv"
 mv "$tmp_caution" "$2/clean_aqi_caution.csv"
 mv "$tmp_rej" "$2/clean_aqi_rejected.csv"
+
+
+if [[ "$caution_rows" -gt 1 ]]; then
+  printf 'clean_aqi: cautions by warning:\n' >&2
+  tail -n +2 "$2/clean_aqi_caution.csv" | cut -d ',' -f 1 | sort | uniq -c >&2
+fi
+
+if [[ "$rej_rows" -gt 1 ]]; then
+  printf 'clean_aqi: rejects by reason:\n' >&2
+  tail -n +2 "$2/clean_aqi_rejected.csv" | cut -d ',' -f 1 | sort | uniq -c >&2
+fi
 
 printf 'clean_aqi: finished %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2
