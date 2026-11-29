@@ -43,7 +43,7 @@ Besides those discrepencies, I also checked for missing places (city/station) an
 
 ## Results
 
-For city_day.csv (note: does not include headers):
+For city_day_normalized.csv (note: does not include headers):
 - Rows in: 29530
 - Rows accepted: 15755
 - Rows cautioned: 12401
@@ -65,6 +65,78 @@ For city_day.csv (note: does not include headers):
 - Rows rejected: 1374
     - no_data: 1374
 - Places: 26
+- Time taken: 20s
+
+For city_hour_normalized.csv:
+- Rows in: 707875
+- Rows accepted: 281798
+- Rows cautioned: 375785
+    - aqi_bucket_conflict: 240725
+    - minor_aqi_conflict: 57059
+    - major_aqi_conflict: 27616
+    - outlier_field_9: 10852
+    - outlier_field_5: 7629
+    - outlier_field_12: 6080
+    - outlier_field_13: 5463
+    - outlier_field_10: 3889
+    - outlier_field_8: 3708
+    - outlier_field_3: 3056
+    - outlier_field_7: 2863
+    - outlier_field_14: 2449
+    - outlier_field_6: 2265
+    - outlier_field_4: 1006
+    - outlier_field_11: 679
+    - outlier_field_15: 446
+- Rows rejected: 50292
+    - no_data: 50292
+- Time taken: 6m 9s
+
+For station_day_normalized.csv:
+- Rows in: 108034
+- Rows accepted: 60864
+- Rows cautioned: 40283
+    - aqi_bucket_conflict: 22479
+    - minor_aqi_conflict: 8385
+    - major_aqi_conflict: 3161
+    - outlier_field_5: 1109
+    - outlier_field_12: 987
+    - outlier_field_13: 935
+    - outlier_field_9: 934
+    - outlier_field_11: 510
+    - outlier_field_10: 412
+    - outlier_field_14: 410
+    - outlier_field_8: 296
+    - outlier_field_6: 236
+    - outlier_field_7: 231
+    - outlier_field_3: 186
+    - outlier_field_4: 12
+- Rows rejected: 6887
+    - no_data: 6887
+- Time taken: 1m 3s
+
+For station_hour_normalized.csv:
+- Rows in: 2589083
+- Rows accepted: 1060649
+- Rows cautioned: 1291594
+    - aqi_bucket_conflict: 831375
+    - minor_aqi_conflict: 203455
+    - major_aqi_conflict: 120161
+    - outlier_field_5: 29574
+    - outlier_field_9: 23397
+    - outlier_field_12: 17929
+    - outlier_field_13: 15708
+    - outlier_field_10: 11215
+    - outlier_field_14: 9527
+    - outlier_field_8: 6056
+    - outlier_field_6: 5783
+    - outlier_field_7: 5440
+    - outlier_field_11: 5363
+    - outlier_field_3: 5022
+    - outlier_field_4: 1420
+    - outlier_field_15: 169
+- Rows rejected: 236840
+    - no_data: 236840
+- Time taken: 34m 9s
 
 ## How I checked my work
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # clean_aqi.sh - Cleaning stage for the Data Detectives project.
-# Usage: bash scripts/clean_aqi.sh INPUT OUTDIR
+# Usage: bash scripts/clean_aqi.sh INPUT OUTDIR MODE
 # Exit status: 0 ok, 1 processing failed, 2 bad usage or unreadable input, 3 wrong header
 set -euo pipefail
 
@@ -105,7 +105,7 @@ separate_outliers() { #$1 is the input file, $2 is the key to check outliers on,
 }
 
 #Assumes that the data was already normalized. some basic checks are in place, but none of the complex ones
-input_rows=$( "scripts/clean_quotes.sh" "$input" "$outdir" | \
+input_rows=$( "scripts/clean_quotes.sh" "$input" "$outdir" "" | \
 awk -F"," -v OFS="," -v rejected="$tmp_rej" -v caution="$tmp_caution" -v mode="$mode" -v good="$tmp_good" '
 {
 	gsub(/^[ \t]+|[ \t]+$/, "", $0) #spaces at start/end of line

@@ -2,8 +2,8 @@
 set -uo pipefail
 
 #Validating command arguments
-if [[ "$#" -ne 2 ]]; then
-	echo "Error (Usage): $0 INPUT.csv OUTDIR" >&2
+if [[ "$#" -ne 3 ]]; then
+	echo "Error (Usage): $0 INPUT.csv OUTDIR SUBSTITUTE" >&2
 	exit 2
 fi
 
@@ -33,7 +33,7 @@ mkdir -p "$2"
 
 #change input method based on file or stdin
 { [[ "$1" == "-" ]] && tr -d '\r' || tr -d '\r' < "$1"; } | \
-awk -F'"' ' #Assumption: quoted text uses pairs of double quotes without any adjacent double quote
+awk -F'"' -v substitute="$3" ' #Assumption: quoted text uses pairs of double quotes without any adjacent double quote
 NF == 1 { #Shortcut if there are no quotes
     print
     next
@@ -41,7 +41,7 @@ NF == 1 { #Shortcut if there are no quotes
 {
     out = ""
     for (i = 1; i <= NF; i++) {
-        if (i % 2 == 0) gsub(/,/, "", $i)
+        if (i % 2 == 0) gsub(/,/, substitute, $i)
         out = out $i
     }
     print out

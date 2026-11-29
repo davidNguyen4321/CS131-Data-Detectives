@@ -62,7 +62,7 @@ head -n 10 "$1" >> "$output"
 echo "" >> "$output"
 
 tr -d '\r' < "$1" | \
-"scripts/clean_quotes.sh" - "$2" | \
+"scripts/clean_quotes.sh" - "$2" "" | \
 awk -F"," -v keycount="$keycount" -v keyfield="$3" -v good="$tmp_good" -v reject="$tmp_rej" '
 NR == 1 {
 	if (keyfield>NF){
