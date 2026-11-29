@@ -72,17 +72,23 @@ NF != 5 {
 {
 	gsub(/^[ \t]+|[ \t]+$/, "", $0) #spaces at start/end of line
 	gsub(/[ \t]*,[ \t]*/, ",", $0) #spaces at comas
-    for (i=1; i<5; i++){
-        if ($i==""){
-        	print "missing_field_" i, $0 > rejected
-	        next
-        }
-    }
-    upperStatus = toupper($5)
-    if (upperStatus == "INACTIVE"){ #After inspecting the data, it is clear the intentions of the inactive status: to be null, or missing
+}
+$1 == "" {
+    print "missing_station_id", $0 > rejected
+    next
+}
+$3 == "" {
+    print "missing_city", $0 > rejected
+    next
+}
+{
+    if (toupper($5) == "INACTIVE"){ #After inspecting the data, it is clear the intentions of the inactive status: to be null, or missing
         $5=""
     }
-    if (upperStatus != "ACTIVE" && $5 != ""){
+    else if (toupper($5) == "ACTIVE"){
+        $5="Active"
+    }
+    else if ($5 != ""){
         print "invalid_status", $0 > rejected
         next
     }
