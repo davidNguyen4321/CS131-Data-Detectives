@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # clean_stations.sh - Cleaning stage for the Data Detectives project.
-# Usage: bash scripts/clean_aqi.sh INPUT OUTDIR
+# Usage: bash scripts/clean_stations.sh INPUT OUTDIR
 # Exit status: 0 ok, 1 processing failed, 2 bad usage or unreadable input, 3 wrong header
 set -euo pipefail
 
@@ -48,10 +48,52 @@ tmp_city=$(mktemp "${outdir}/city.XXXXXX")
 tmp_state=$(mktemp "${outdir}/state.XXXXXX")
 out_city=$(mktemp "${outdir}/out_city.XXXXXX")
 out_state=$(mktemp "${outdir}/out_state.XXXXXX")
-trap 'rm -f "$tmp_good" "$tmp_rej" "$tmp_city" "tmp_state" "out_city" "out_state"' EXIT
+trap 'rm -f "$tmp_good" "$tmp_rej" "$tmp_city" "$tmp_state" "$out_city" "$out_state"' EXIT
 
 input_rows=$( "scripts/clean_quotes.sh" "$input" "$outdir" "" | \
 awk -F"," -v OFS="," -v rejected="$tmp_rej" -v good="$tmp_good" '
+NR == 1{
+    # Added incase a spreadsheet tool saves it with an invisible byte mark
+    sub(/^\xef\xbb\xbf/, "", $0)
+    if ($0!="StationId,StationName,City,State,Status"){
+        	print "Error (Usage): Header does not match the expected format for stations." > "/dev/stderr"
+            print $0 > "/dev/stderr"
+			exitScript=3
+			exit 3
+    }
+    print $0 > good
+    print "Reason", $0 > rejected
+    next
+}
+NF != 5 {
+	print "field_count_" NF, $0 > rejected
+	next
+}
+{
+    for (i=1; i<5; i++){
+        if ($i==""){
+        	print "missing_field_" i, $0 > rejected
+	        next
+        }
+    }
+    if ($5 == "Inactive"){ #After inspecting the data, it is clear the intentions of the inactive status: to be null, or missing
+        $5=""
+    }
+    if ($5 != "Active"  &&  $5 != ""){
+        print "invalid_status", $0 > rejected
+        next
+    }
+    #Get rid of clerical errors by inconsistent capitalization
+    key = toupper($1)
+    if (key in seen){
+        print "duplicate_station", $0 > rejected
+	    next
+    }
+    else{
+        seen[key]=0
+        print $0 > good
+    }
+}
 END {
 	if (NR == 0) exit 3
 	if (exitScript>0) exit exitScript
@@ -59,4 +101,56 @@ END {
 }
 ')
 
-printf 'clean_aqi: finished %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2
+#skips header
+good_rows=$(tail -n +2 < "$tmp_good" | wc -l)
+rej_rows=$(tail -n +2 < "$tmp_rej" | wc -l)
+
+if [[ $((good_rows + rej_rows)) -ne $input_rows ]]; then
+  printf 'clean_stations: row counts do not add up: input=%s accepted=%s rejected=%s\n' "$input_rows" "$good_rows" "$rej_rows" >&2
+  exit 1
+fi
+if [[ $good_rows -le 0 ]]; then
+  printf 'clean_stations: no rows survived cleaning\n' >&2
+  exit 1
+fi
+
+tail -n +2 "$tmp_good" | cut -d ',' -f 3,4 | LC_ALL=C sort -t ',' -k1,1 -k2,2 |
+awk -F ',' -v OFS=',' -v states="$tmp_state" '
+{
+    city[$1]++
+    state_station[$2]++
+    state_city[$2][$1]++
+}
+END {
+    for (c in city) print c, city[c]
+    for (ss in state_station) print ss, length(state_city[ss]), state_station[ss] > states
+}' | LC_ALL=C sort -t ',' -k1,1 > "$tmp_city"
+
+
+printf 'City,Stations\n' > "$out_city"
+cat "$tmp_city" >> "$out_city"
+
+printf 'State,Cities,Stations\n' > "$out_state"
+LC_ALL=C sort -t ',' -k1,1 "$tmp_state" >> "$out_state"
+
+printf "\nRow Counts:\n">&2
+printf 'clean_stations: input rows %s\n' "$input_rows" >&2
+printf 'clean_stations: accepted rows %s\n' "$good_rows" >&2
+printf 'clean_stations: rejected rows %s\n' "$rej_rows" >&2
+
+chmod 644 "$tmp_good" "$tmp_rej" "$out_city" "$out_state"
+mv "$tmp_good" "${outdir}/clean_stations_good.csv"
+mv "$tmp_rej" "${outdir}/clean_stations_rejected.csv"
+mv "$out_city" "${outdir}/cities.csv"
+mv "$out_state" "${outdir}/states.csv"
+
+city_count=$(awk 'END { print NR - 1 }' "${outdir}/cities.csv")
+state_count=$(awk 'END { print NR - 1 }' "${outdir}/states.csv")
+
+if [[ "$rej_rows" -gt 0 ]]; then
+  printf 'clean_stations: rejects by reason:\n' >&2
+  tail -n +2 "${outdir}/clean_aqi_rejected.csv" | cut -d ',' -f 1 | sort | uniq -c >&2
+fi
+printf 'clean_stations: cities %s\n' "$city_count" >&2
+printf 'clean_stations: states %s\n' "$state_count" >&2
+printf 'clean_stations: finished %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2
