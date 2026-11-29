@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -u
+set -uo pipefail
 
 #Validating command arguments
 if [[ "$#" -ne 2 ]]; then
@@ -13,14 +13,26 @@ if [[ "$1" != "-" && "$1" != "/dev/stdin" && ! -r "$1" ]]; then
     exit 2
 fi
 
+if [[ "$1" != "-" && "$1" != "/dev/stdin" ]]; then
+    #file
+  if command -v sha256sum > /dev/null; then
+    checksum=$(sha256sum "$1" | cut -d ' ' -f 1)
+  else
+    checksum=$(shasum -a 256 "$1" | cut -d ' ' -f 1)
+  fi
+else
+    #standard in
+  checksum="stdin"
+fi
+
+printf 'clean_quotes: started %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2
+printf 'clean_quotes: input %s\n' "$1" >&2
+printf 'clean_quotes: input sha256 %s\n' "$checksum" >&2
+
 mkdir -p "$2"
 
-#Creating temporary files
-tmp_lf=$(mktemp "${2}/.lf.XXXXXX")
-trap 'rm -f "$tmp_lf"' EXIT
-
-tr -d '\r' < "$1" > "$tmp_lf"
-
+#change input method based on file or stdin
+{ [[ "$1" == "-" ]] && tr -d '\r' || tr -d '\r' < "$1"; } | \
 awk -F'"' ' #Assumption: quoted text uses pairs of double quotes without any adjacent double quote
 NF == 1 { #Shortcut if there are no quotes
     print
@@ -34,6 +46,11 @@ NF == 1 { #Shortcut if there are no quotes
     }
     print out
 }
-' "$tmp_lf"
+'
 
-rm -f "$tmp_lf"
+#Verify pipeline ran without complaint
+if [[ "$?" -ne 0 ]]; then
+	exit "$?"
+fi
+
+printf 'clean_quotes: finished %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2

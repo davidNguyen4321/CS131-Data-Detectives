@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # inspect.sh - Inspection stage for the Data Detectives project.
 # Usage: bash scripts/inspect.sh INPUT.csv OUTDIR KeyField
-# Exit status: 0 ok, 1 processing failed, 2 bad usage or unreadable input
+# Exit status: 0 ok, 1 processing failed, 2 bad usage or unreadable input, 3 wrong header
 
 set -euo pipefail
 
@@ -23,80 +23,85 @@ if [[ ! -r "$1" ]]; then
 	exit 2
 fi
 
+#If third argument is a valid number (note: is naive, as the key could be more than one field)
+if [[ ! "$3" =~ ^[0-9]+$ ]]; then
+    echo "Error (Usage): $3 is not a number." >&2
+    exit 2
+fi
+
+if [[ ! -x "scripts/clean_quotes.sh" ]]; then
+	echo "Error (Permission): clean_quotes.sh is not executable. Please verify that scripts/clean_quotes.sh exists and is executable." >&2
+	exit 2
+fi
+
+#Never intended to be piped. DO NOT PIPE.
+if command -v sha256sum > /dev/null; then
+  checksum=$(sha256sum "$1" | cut -d ' ' -f 1)
+else
+  checksum=$(shasum -a 256 "$1" | cut -d ' ' -f 1)
+fi
+
+printf 'inspect: started %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2
+printf 'inspect: input %s\n' "$1" >&2
+printf 'inspect: input sha256 %s\n\n' "$checksum" >&2
+
 mkdir -p "$2"
 
-#If third argument is a valid number (note: is naive, as the key could be more than one field)
-printf "$3" | grep -Eq "^[0-9]+$"
-if [[ "$?" -ne 0 ]]; then
-	echo "Error (Usage): $3 is not a number." >&2
-	exit 2
-fi
-
-script_directory="$(cd "$(dirname "$0")" && pwd)"
-
-if [[ ! -x "${script_directory}/clean_quotes.sh" ]]; then
-	echo "Error (Permission): clean_quotes.sh is not executable. Please verify that ${script_directory}/clean_quotes.sh exists and is executable." >&2
-	exit 2
-fi
-
 #Creating temporary files
-tmp_lf=$(mktemp "${2}/lf.XXXXXX")
-quotecleaned=$(mktemp "${2}/tmp_qc.XXXXXX")
 keycount=$(mktemp "${2}/tmp_kc.XXXXXX")
 output=$(mktemp "${2}/tmp_out.XXXXXX")
-trap 'rm -f "$output" "$keycount" "$quotecleaned" "$tmp_lf"' EXIT
-
-tr -d '\r' < "$1" > "$tmp_lf"
-
-"${script_directory}/clean_quotes.sh" "$tmp_lf" "$2" > "$quotecleaned"
-
-#Verifying that the last command executed without complaint.
-if [[ "$?" -ne 0 ]]; then
-	exit "$?"
-fi
+tmp_good=$(mktemp "${2}/good.XXXXXX")
+tmp_rej=$(mktemp "${2}/rej.XXXXXX")
+trap 'rm -f "$output" "$keycount" "$tmp_good" "$tmp_rej"' EXIT
 
 #Creating report
-echo "Report for file ${1} with keyfield ${3}: " > "$output"
+printf "\nReport for file ${1} with keyfield ${3}:\n" > "$output"
 
 printf "\nFile Format: " >> "$output"
 file "$1" >> "$output"
 
 printf "Number of lines: " >> "$output"
-wc -l "$1" >> "$output"
+input_rows=$(wc -l < "$1")
+printf "${input_rows}\n" >> "$output"
 
 printf "\nFirst 10 Columns:\n" >> "$output"
 head -n 10 "$1" >> "$output"
 echo "" >> "$output"
 
-awk -F"," -v keycount="$keycount" -v keyfield="$3" '
+tr -d '\r' < "$1" | \
+"scripts/clean_quotes.sh" - "$2" | \
+awk -F"," -v keycount="$keycount" -v keyfield="$3" -v good="$tmp_good" -v reject="$tmp_rej" '
 NR == 1 {
 	if (keyfield>NF){
-		print "Error (Usage): selected key field " keyfield " is larger than the number of fields detailed in the header: " NF > "/dev/stderr"
-		exitScript=1
-		exit 5
+		print "Error (Header): selected key field " keyfield " is larger than the number of fields detailed in the header: " NF > "/dev/stderr"
+		exitScript=3
+		exit 3
 	}
 	headerLength = NF
 	for (i = 1; i<=NF; i++){
 		header[i] = $i
 	}
+	print $0 > good
+	print "Reason", $0 > reject
 	next
 }
 {
 	columnCounts[NF]++
+	original = $0
+	gsub(/^[ \t]+|[ \t]+$/, "", $0) #spaces at start/end of line
+	gsub(/[ \t]*,[ \t]*/, ",", $0) #spaces at comas
 }
 NF != headerLength {
-	print "Error (Structure) Record " NR " has " NF " columns, which does not match the number of columns in the header (" headerLength "). Record has been skipped." > "/dev/stderr"
+	print "field_count_" NF, $0 > reject
 	next #Could be considered a cleaning step, but this is used purely to have summary statistics over valid columns (basic inspection).
 }
 {
+	print $0 > good
 	records[$keyfield]++
-	for (i = 1; i<=NF; i++){
-		val = $i
-		gsub(/^[[:space:]]+|[[:space:]]+$/, "", val) #Whitespace
-
-		if (val == "") {
+	for (i = 1; i <= NF; i++) {
+		if ($i == "") {
 			dataType[i]["missing"]++
-		} else if (val ~ /^[+-]?[0-9]+$/ || val ~ /^[+-]?([0-9]+\.[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$/ || val ~ /^[+-]?[0-9]+[eE][+-]?[0-9]+$/) {
+		} else if ($i ~ /^[+-]?[0-9]+$/ || $i ~ /^[+-]?([0-9]+\.[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$/ || $i ~ /^[+-]?[0-9]+[eE][+-]?[0-9]+$/) {
 			dataType[i]["number"]++
 		} else {
 			dataType[i]["string"]++
@@ -104,7 +109,7 @@ NF != headerLength {
 	}
 }
 END{
-	if (exitScript>0) exit
+	if (exitScript>0) exit exitScript
 	print "Column Counts:"
 	for (columnCount in columnCounts)
 		print "\tColumn count " columnCount ": " columnCounts[columnCount]
@@ -120,20 +125,44 @@ END{
 		#Assumes tab character does not appear naturally
 		print records[key] "\t" key > keycount
 	}
-}' "$quotecleaned" >> "$output"
+}' >> "$output"
 
-#Verifying that the awk command executed without complaint.
+#Verifying that the pipeline command executed without complaint.
 if [[ "$?" -ne 0 ]]; then
 	exit "$?"
+fi
+
+good_rows=$(wc -l < "$tmp_good")
+rej_rows=$(wc -l < "$tmp_rej")
+
+#-2 to account for header added
+if [[ $((good_rows + rej_rows - 2)) -ne $input_rows ]]; then
+  printf 'inspect: row counts do not add up: input=%s accepted=%s rejected=%s\n' "$input_rows" "$good_rows" "$rej_rows" >&2
+  exit 1
+fi
+if [[ $good_rows -le 1 ]]; then
+  printf 'inspect: no rows survived inspection\n' >&2
+  exit 1
 fi
 
 echo "Top Keys:" >> "$output"
 sort -t $'\t' -k 1,1rn "$keycount" | head -n 10 >> "$output"
 
-echo "Records by number of duplicates:" >> "$output"
+printf "\nRecords by number of duplicates:\n" >> "$output"
 sort "$1" | uniq -cd | sort -nr >> "$output"
 
 cat "$output"
 
+printf "\nRow Counts:\n"
+printf 'inspect: input rows %s\n' "$input_rows" >&2
+printf 'inspect: accepted rows %s\n' "$good_rows" >&2
+printf 'inspect: rejected rows %s\n' "$rej_rows" >&2
+
+chmod 644 "$tmp_good" "$tmp_rej"
+mv "$tmp_good" "$2/inspected_good.csv"
+mv "$tmp_rej" "$2/inspected_rejected.csv"
+
+printf 'inspect: finished %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2
+
 #Cleanup
-rm -f "$quotecleaned" "$keycount" "$output" "$tmp_lf"
+rm -f "$keycount" "$output" "$tmp_good" "$tmp_rej"
