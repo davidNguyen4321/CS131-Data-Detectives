@@ -10,6 +10,7 @@ How to run it (from the project folder) (for INPUT ∈ {city_day, city_hour, sta
     bash scripts/clean_aqi.sh data/normalized/INPUT_normalized.csv data/cleaned/INPUT
 
 OR (for stations):
+
     bash scripts/clean_stations.sh data/raw/AirQualityDirty/AirQuality/stations.csv data/cleaned/stations
 
 The script also works on the cleaned file, as long as it still has the same columns.
