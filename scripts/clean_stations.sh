@@ -70,16 +70,19 @@ NF != 5 {
 	next
 }
 {
+	gsub(/^[ \t]+|[ \t]+$/, "", $0) #spaces at start/end of line
+	gsub(/[ \t]*,[ \t]*/, ",", $0) #spaces at comas
     for (i=1; i<5; i++){
         if ($i==""){
         	print "missing_field_" i, $0 > rejected
 	        next
         }
     }
-    if ($5 == "Inactive"){ #After inspecting the data, it is clear the intentions of the inactive status: to be null, or missing
+    upperStatus = toupper($5)
+    if (upperStatus == "INACTIVE"){ #After inspecting the data, it is clear the intentions of the inactive status: to be null, or missing
         $5=""
     }
-    if ($5 != "Active"  &&  $5 != ""){
+    if (upperStatus != "ACTIVE" && $5 != ""){
         print "invalid_status", $0 > rejected
         next
     }
@@ -149,7 +152,7 @@ state_count=$(awk 'END { print NR - 1 }' "${outdir}/states.csv")
 
 if [[ "$rej_rows" -gt 0 ]]; then
   printf 'clean_stations: rejects by reason:\n' >&2
-  tail -n +2 "${outdir}/clean_aqi_rejected.csv" | cut -d ',' -f 1 | sort | uniq -c >&2
+  tail -n +2 "${outdir}/clean_stations_rejected.csv" | cut -d ',' -f 1 | sort | uniq -c >&2
 fi
 printf 'clean_stations: cities %s\n' "$city_count" >&2
 printf 'clean_stations: states %s\n' "$state_count" >&2
