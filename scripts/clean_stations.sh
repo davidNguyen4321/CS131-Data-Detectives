@@ -51,10 +51,10 @@ out_state=$(mktemp "${outdir}/out_state.XXXXXX")
 trap 'rm -f "$tmp_good" "$tmp_rej" "$tmp_city" "$tmp_state" "$out_city" "$out_state"' EXIT
 
 input_rows=$( "scripts/clean_quotes.sh" "$input" "$outdir" "" | \
-awk -F"," -v OFS="," -v rejected="$tmp_rej" -v good="$tmp_good" '
+LC_ALL=C awk -F"," -v OFS="," -v rejected="$tmp_rej" -v good="$tmp_good" '
 NR == 1{
     # Added incase a spreadsheet tool saves it with an invisible byte mark
-    sub(/^\xef\xbb\xbf/, "", $0)
+    sub(/^\357\273\277/, "", $0) # octal for the byte mark, works in every awk
     if ($0!="StationId,StationName,City,State,Status"){
         	print "Error (Usage): Header does not match the expected format for stations." > "/dev/stderr"
             print $0 > "/dev/stderr"
@@ -126,11 +126,11 @@ awk -F ',' -v OFS=',' -v states="$tmp_state" '
 {
     city[$1]++
     state_station[$2]++
-    state_city[$2][$1]++ #does not check if city belongs to two different states because a city can be on a state boundary
+    if (seen_pair[$2 "," $1]++ == 0) state_cities[$2]++ #counts each city once per state; a city on a state boundary counts in both
 }
 END {
     for (c in city) print c, city[c]
-    for (ss in state_station) print ss, length(state_city[ss]), state_station[ss] > states
+    for (ss in state_station) print ss, state_cities[ss], state_station[ss] > states
 }' | LC_ALL=C sort -t ',' -k1,1 > "$tmp_city"
 
 
