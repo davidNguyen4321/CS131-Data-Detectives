@@ -7,7 +7,7 @@ I cleaned the csv files. More specifically, I checked to ensure that the values 
 How to run it (from the project folder) (for INPUT ∈ {city_day, city_hour, station_day, station_hour}):
 
     bash scripts/normalize.sh data/raw/AirQualityDirty/AirQuality/INPUT.csv data/normalized
-    bash scripts/clean_aqi.sh data/normalized/INPUT_normalized.csv data/cleaned/INPUT
+    bash scripts/clean_aqi.sh data/normalized/INPUT_normalized.csv data/cleaned/OUTPUT MODE
 
 OR (for stations):
 
