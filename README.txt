@@ -1,0 +1,88 @@
+Data Detectives - CS 131 Final Project
+Air Quality in India (2015-2020)
+
+Team: Brandon Phan, David Nguyen, Ragavardhini Pattangi, Vihaan Khandelwal
+
+------------------------------------------------------------
+HOW TO RUN
+------------------------------------------------------------
+
+1. Put the 5 CSV files from the instructor's modified AirQuality.zip in:
+
+     data/raw/AirQualityDirty/AirQuality/
+
+   The files are: city_day.csv, city_hour.csv, station_day.csv,
+   station_hour.csv, stations.csv
+
+2. From this folder, run:
+
+     bash analyze.sh
+
+   Or, if the CSV files are somewhere else:
+
+     bash analyze.sh /path/to/AirQuality
+
+3. Results are written to output/analysis.txt.
+   Every message from every step is written to logs/errors.log.
+
+The full run takes about 6 minutes. It works on macOS and Linux and
+only needs bash, awk, sed, sort, and the other standard Unix tools.
+Running it again is safe. It rebuilds every output from the raw data.
+
+Exit status: 0 = success, 1 = a step failed, 2 = missing files or bad usage.
+
+------------------------------------------------------------
+WHAT analyze.sh DOES
+------------------------------------------------------------
+
+1. Checks that all scripts and raw files exist
+2. Normalizes the 4 AQI files (scripts/normalize.sh)
+3. Cleans the 4 AQI files (scripts/clean_aqi.sh)
+4. Cleans stations.csv (scripts/clean_stations.sh)
+5. Runs the analysis (scripts/analysis.sh)
+
+------------------------------------------------------------
+DIRECTORY CONTENTS
+------------------------------------------------------------
+
+README.txt          this file
+analyze.sh          runs the whole workflow from the raw data
+report.pdf          final report
+
+scripts/
+  normalize.sh      fixes formats: line endings, dates, number format,
+                    adds Year/Month (and Hour for hourly files)
+  clean_quotes.sh   removes commas inside quoted values
+  clean_aqi.sh      recalculates AQI and AQI_Bucket, flags outliers,
+                    splits rows into good / caution / rejected
+  clean_stations.sh cleans stations.csv (status, duplicates, missing fields)
+  analysis.sh       answers the 3 research questions
+  inspect.sh        prints a quick summary of a CSV file
+  test_*.sh         tests for each script (bash scripts/test_normalize.sh)
+
+docs/
+  normalization.md  normalization decisions and evidence
+  cleaning.md       cleaning decisions and evidence
+  data_dictionary.md  what each column means
+
+data/               (created by analyze.sh, not included in the submission)
+  raw/              the instructor's CSV files go here
+  normalized/       output of normalize.sh
+  cleaned/          output of clean_aqi.sh and clean_stations.sh
+
+output/
+  analysis.txt      all results in one file
+  q1_*.csv          most polluted cities and stations per year
+  q2_*.csv          national, city, and state averages per year
+  q3_*.csv          lockdown change (Apr-May 2020 vs Apr-May 2019)
+
+logs/
+  errors.log        messages from every step of the last run
+
+------------------------------------------------------------
+RESEARCH QUESTIONS (approved by the professor)
+------------------------------------------------------------
+
+1. Which cities were the most polluted each year?
+2. How does each city's average AQI compare with the national average?
+3. How did pollution change during the 2020 lockdown?
