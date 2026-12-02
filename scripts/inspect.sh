@@ -102,6 +102,7 @@ NF != headerLength {
 	}
 }
 END{
+	if (NR == 0) exit 3
 	if (exitScript>0) exit exitScript
 	print "Column Counts:"
 	for (columnCount in columnCounts)
