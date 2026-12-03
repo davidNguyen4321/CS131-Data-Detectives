@@ -23,19 +23,19 @@ HOW TO RUN
   
   If you have not created a virtual environment folder in this project yet, create one with:
   
-    bash python3 -m venv .venv
+    python3 -m venv .venv
   
   To activate the virtual entirement, run:
 
-    bash source .venv/bin/activate
+    source .venv/bin/activate
 
   For the first time running, make sure to install the necessary requirements with:
 
-    bash pip install -r requirements.txt
+    pip install -r requirements.txt
 
   To deactivate the virtual environment, run:
 
-    bash deactivate
+    deactivate
 
   For your convenience, the script will automatically enter and exit the virtual environment. You will need to set up the virtual environment with its requirements, but after that, the program can run the python file.
 
