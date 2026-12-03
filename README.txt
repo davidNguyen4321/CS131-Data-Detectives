@@ -14,7 +14,32 @@ HOW TO RUN
    The files are: city_day.csv, city_hour.csv, station_day.csv,
    station_hour.csv, stations.csv
 
-2. From this folder, run:
+2. Create a virtual environment:
+
+  If this is your first time creating a virtual environment, and you're using WSL, install the venv and pip package with:
+  
+    bash sudo apt update && sudo apt install -y python3-venv
+    bash sudo apt install python3-pip
+  
+  If you have not created a virtual environment folder in this project yet, create one with:
+  
+    bash python3 -m venv .venv
+  
+  To activate the virtual entirement, run:
+
+    bash source .venv/bin/activate
+
+  For the first time running, make sure to install the necessary requirements with:
+
+    bash pip install -r requirements.txt
+
+  To deactivate the virtual enviornment, run:
+
+    bash deactivate
+
+  For your convenience, the script will automatically enter and exit the virtual environment. You will need to set up the virtual environment with its requirements, but after that, the program can run the python file.
+
+3. From this folder, run:
 
      bash analyze.sh
 
@@ -22,11 +47,11 @@ HOW TO RUN
 
      bash analyze.sh /path/to/AirQuality
 
-3. Results are written to output/analysis.txt.
+4. Results are written to output/analysis.txt.
    Every message from every step is written to logs/errors.log.
 
 The full run takes about 6 minutes. It works on macOS and Linux and
-only needs bash, awk, sed, sort, and the other standard Unix tools.
+only needs bash, awk, sed, sort, other standard Unix tools, and python3.
 Running it again is safe. It rebuilds every output from the raw data.
 
 Exit status: 0 = success, 1 = a step failed, 2 = missing files or bad usage.
@@ -57,6 +82,7 @@ scripts/
                     splits rows into good / caution / rejected
   clean_stations.sh cleans stations.csv (status, duplicates, missing fields)
   analysis.sh       answers the 3 research questions
+  visualize.py      creates visualizations from the analysis (optional)
   inspect.sh        prints a quick summary of a CSV file
   test_*.sh         tests for each script (bash scripts/test_normalize.sh)
 
