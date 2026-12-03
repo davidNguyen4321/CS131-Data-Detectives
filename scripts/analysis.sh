@@ -69,20 +69,22 @@ awk -F ',' -v OFS=',' '
 
 # ---------------------------------------------------------------- Q1: most polluted cities per year
 # Average AQI for each city and year (only cities with at least min_days days that year),
-# sorted by year, then highest AQI first. The last awk keeps the top 5 per year.
+# sorted by year, then highest AQI first. The last awk keeps the top 5 per year and prints the rank.
 q1="$out_dir/q1_most_polluted_cities.csv"
-printf 'Year,City,AvgAQI,Days\n' > "$q1"
+printf 'Year,City,AvgAQI,Days,Rank\n' > "$q1"
 awk -F ',' -v OFS=',' -v min="$min_days" '
   { key = $17 "," $1; sum[key] += $15; n[key]++ }
   END { for (k in n) if (n[k] >= min) printf "%s,%.2f,%d\n", k, sum[k] / n[k], n[k] }
-' "$tmp_city" | sort -t ',' -k1,1 -k3,3nr | awk -F ',' 'count[$1]++ < 5' >> "$q1"
+' "$tmp_city" | sort -t ',' -k1,1 -k3,3nr | \
+awk -F ',' -v OFS=',' '++count[$1] <= 5 { print $0, count[$1] }' >> "$q1"
 
 q1s="$out_dir/q1_most_polluted_stations.csv"
-printf 'Year,StationId,City,State,AvgAQI,Days\n' > "$q1s"
+printf 'Year,StationId,City,State,AvgAQI,Days,Rank\n' > "$q1s"
 awk -F ',' -v OFS=',' -v min="$min_days" '
   { key = $17 "," $1 "," $19 "," $20; sum[key] += $15; n[key]++ }
   END { for (k in n) if (n[k] >= min) printf "%s,%.2f,%d\n", k, sum[k] / n[k], n[k] }
-' "$tmp_joined" | sort -t ',' -k1,1 -k5,5nr | awk -F ',' 'count[$1]++ < 5' >> "$q1s"
+' "$tmp_joined" | sort -t ',' -k1,1 -k5,5nr | \
+awk -F ',' -v OFS=',' '++count[$1] <= 5 { print $0, count[$1] }' >> "$q1s"
 
 # ---------------------------------------------------------------- Q2: city vs national average
 # National average = average AQI of every usable city row that year.
@@ -113,6 +115,53 @@ awk -F ',' -v min="$min_days" '
     }
   }
 ' "$tmp_city" | sort -t ',' -k1,1 -k2,2 >> "$q2"
+
+# Could be done in the previous awk command, but it is cleaner to separate
+q2_pivot="$out_dir/q2_city_vs_national_pivot.csv"
+awk -F ',' '
+NR == 1 {next}
+{
+  if (!($2 in seen_years)){
+    years[++num_years]=$2
+    seen_years[$2]++
+  }
+  year[$2]++
+  cities[$1]++
+  diff[$1, $2]=$5
+}
+END {
+  # Selection sort. Should be really quick because the years are between 2015-2020
+  for (i = 1; i <= num_years; i++) {
+    min_index = i
+    for (j = i+1; j <=num_years; j++){
+      if (years[j]<years[min_index]){
+        min_index = j
+      }
+    }
+    if (min_index != i){
+      tmp = years[min_index]
+      years[min_index] = years[i]
+      years[i] = tmp
+    }
+  }
+  header = "City"
+  for (i = 1; i <= num_years; i++){
+    header = header "," years[i]
+  }
+  print header
+
+  for (city in cities){
+    row = city
+    for (i = 1; i <= num_years; i++){
+      row = row ","
+      if ((city, years[i]) in diff){
+        row = row diff[city, years[i]]
+      }
+    }
+    print row
+  }
+}
+' "$q2" > "$q2_pivot"
 
 q2s="$out_dir/q2_state_average.csv"
 printf 'State,Year,AvgAQI,Days\n' > "$q2s"
@@ -186,10 +235,10 @@ summary="$out_dir/analysis.txt"
 printf 'Data Detectives - Air Quality in India (2015-2020)\n' > "$summary"
 printf 'Made by scripts/analysis.sh on %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$summary"
 printf 'Rows used: good + caution (not outliers) with an AQI value. Groups need at least %s days.\n' "$min_days" >> "$summary"
-for f in "$q1" "$q1s" "$q2n" "$q2" "$q2s" "$q3" "$q3s" "$q3p"; do
+for f in "$q1" "$q1s" "$q2n" "$q2" "$q2_pivot" "$q2s" "$q3" "$q3s" "$q3p"; do
   printf '\n== %s ==\n' "$(basename "$f")" >> "$summary"
   cat "$f" >> "$summary"
 done
 
-printf 'analysis: wrote %s and 8 CSV files in %s\n' "$summary" "$out_dir" >&2
+printf 'analysis: wrote %s and 9 CSV files in %s\n' "$summary" "$out_dir" >&2
 printf 'analysis: finished %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >&2
