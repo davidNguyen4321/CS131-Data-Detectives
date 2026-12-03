@@ -33,7 +33,7 @@ HOW TO RUN
 
     bash pip install -r requirements.txt
 
-  To deactivate the virtual enviornment, run:
+  To deactivate the virtual environment, run:
 
     bash deactivate
 
