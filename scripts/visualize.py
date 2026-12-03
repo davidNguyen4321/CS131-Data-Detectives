@@ -8,17 +8,17 @@ import hashlib
 import sys
 
 # The 9 CSV files made by analysis.sh that this script reads.
-INPUT_FILES = [
-    "q1_most_polluted_cities.csv",
-    "q1_most_polluted_stations.csv",
-    "q2_city_vs_national.csv",
-    "q2_city_vs_national_pivot.csv",
-    "q2_national_average.csv",
-    "q2_state_average.csv",
-    "q3_lockdown_change_by_city.csv",
-    "q3_lockdown_change_by_pollutant.csv",
-    "q3_lockdown_change_by_state.csv",
-]
+INPUT_FILES = {
+    "q1_most_polluted_cities.csv":"Year,City,AvgAQI,Days,Rank",
+    "q1_most_polluted_stations.csv":"Year,StationId,City,State,AvgAQI,Days,Rank",
+    "q2_city_vs_national.csv":"City,Year,CityAvgAQI,NationalAvgAQI,Difference",
+    "q2_city_vs_national_pivot.csv":"",
+    "q2_national_average.csv":"Year,NationalAvgAQI,Rows",
+    "q2_state_average.csv":"State,Year,AvgAQI,Days",
+    "q3_lockdown_change_by_city.csv":"City,AvgAQI_AprMay2019,AvgAQI_AprMay2020,PercentChange",
+    "q3_lockdown_change_by_pollutant.csv":"Pollutant,AvgAprMay2019,AvgAprMay2020,PercentChange",
+    "q3_lockdown_change_by_state.csv":"State,AvgAQI_AprMay2019,AvgAQI_AprMay2020,PercentChange",
+}
 
 def sha256_of(path):
     # Same checksum that sha256sum (Linux) and shasum -a 256 (macOS) print in the other scripts.
@@ -50,16 +50,18 @@ def main():
     print(f"Visualize: started {datetime.now()}", file=sys.stderr)
 
     # Log each input's checksum to stderr, like the other steps, so analyze.sh puts it in logs/errors.log.
-    for name in INPUT_FILES:
+    for name in list(INPUT_FILES.keys()):
         path = in_dir / name
         if path.is_file():
-            print(f"visualize: input sha256 {sha256_of(path)} {name}", file=sys.stderr)
+            print(f"visualize: input sha256 {sha256_of(path)} {path}", file=sys.stderr)
+        else:
+            (exit(2))
 
     try:
         df_q1_cities = pd.read_csv(in_dir / "q1_most_polluted_cities.csv")
         df_q1_stations = pd.read_csv(in_dir / "q1_most_polluted_stations.csv")
         df_q2_cities = pd.read_csv(in_dir / "q2_city_vs_national.csv")
-        df_q2_cities_pivot = pd.read_csv(in_dir / "q2_city_vs_national_pivot.csv").set_index('City')
+        df_q2_cities_pivot = pd.read_csv(in_dir / "q2_city_vs_national_pivot.csv")
         df_q2_nation = pd.read_csv(in_dir / "q2_national_average.csv")
         df_q2_states = pd.read_csv(in_dir / "q2_state_average.csv")
         df_q3_cities = pd.read_csv(in_dir / "q3_lockdown_change_by_city.csv")
@@ -67,10 +69,37 @@ def main():
         df_q3_states = pd.read_csv(in_dir / "q3_lockdown_change_by_state.csv")
     except FileNotFoundError as ex:
         print(f"{ex}. (Run the analysis stage first)")
-        return
+        exit(2)
     
     out_dir.mkdir(parents=True, exist_ok=True)
-    
+
+    validate_header(df_q1_cities, "q1_most_polluted_cities.csv", in_dir)
+    validate_header(df_q1_stations, "q1_most_polluted_stations.csv", in_dir)
+    validate_header(df_q2_cities, "q2_city_vs_national.csv", in_dir)
+    validate_header(df_q2_nation, "q2_national_average.csv", in_dir)
+    validate_header(df_q2_states, "q2_state_average.csv", in_dir)
+    validate_header(df_q3_cities, "q3_lockdown_change_by_city.csv", in_dir)
+    validate_header(df_q3_pollutant, "q3_lockdown_change_by_pollutant.csv", in_dir)
+    validate_header(df_q3_states, "q3_lockdown_change_by_state.csv", in_dir)
+
+    pivot_list = list(df_q2_cities_pivot.columns)
+    if len(pivot_list)>1 and pivot_list[0]=="City":
+        try:
+            for yearStr in pivot_list[1:]:
+                year = int(yearStr)
+                if year < 2015 or year > 2020:
+                    # There probably is a cleaner way to do this, but it's good enough
+                    print(f"Error (Usage): Invalid header for {in_dir / "q2_city_vs_national_pivot.csv"}", file=sys.stderr)
+                    exit(3)
+        except ValueError as ex:
+            print(f"Error (Usage): Invalid header for {in_dir / "q2_city_vs_national_pivot.csv"}", file=sys.stderr)
+            exit(3)
+    else:
+        print(f"Error (Usage): Invalid header for {in_dir / "q2_city_vs_national_pivot.csv"}", file=sys.stderr)
+        exit(3)
+
+    df_q2_cities_pivot = df_q2_cities_pivot.set_index('City')
+
     visualize_q1_cities(df_q1_cities, out_dir)
     visualize_q1_stations(df_q1_stations, out_dir)
     visualize_q2_cities(df_q2_cities, out_dir)
@@ -83,6 +112,11 @@ def main():
 
     print(f"Visualize: wrote 9 files in {out_dir}", file=sys.stderr)
     print(f"Visualize: finished {datetime.now()}", file=sys.stderr)
+
+def validate_header(df, path, in_dir):
+    if ",".join(list(df.columns)) != INPUT_FILES[path]:
+        print(f"Error (Usage): Invalid header for {in_dir / path}", file=sys.stderr)
+        exit(3)
 
 def visualize_q1_cities(df_q1_cities, out_dir):
     fig, ax = plt.subplots(figsize=(12, 6))
