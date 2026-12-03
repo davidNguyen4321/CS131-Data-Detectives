@@ -391,7 +391,7 @@ expected_columns == 19 && ($19 =="" || $19 !~ /^[+-]?([0-9]+)$/) {
 					smaller = $15
 					larger = maxAqi
 				}
-				if (larger-smaller>50){ #These occurances are not necessarily a sign of corrupted/invalid data. The
+				if (larger-smaller>50){ #These occurances are not necessarily a sign of corrupted/invalid data.
 					warning = "major_aqi_conflict"
 				}
 				else if (larger-smaller>25){
