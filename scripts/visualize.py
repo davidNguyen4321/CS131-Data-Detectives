@@ -4,7 +4,29 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 from pathlib import Path
 from datetime import datetime
+import hashlib
 import sys
+
+# The 9 CSV files made by analysis.sh that this script reads.
+INPUT_FILES = [
+    "q1_most_polluted_cities.csv",
+    "q1_most_polluted_stations.csv",
+    "q2_city_vs_national.csv",
+    "q2_city_vs_national_pivot.csv",
+    "q2_national_average.csv",
+    "q2_state_average.csv",
+    "q3_lockdown_change_by_city.csv",
+    "q3_lockdown_change_by_pollutant.csv",
+    "q3_lockdown_change_by_state.csv",
+]
+
+def sha256_of(path):
+    # Same checksum that sha256sum (Linux) and shasum -a 256 (macOS) print in the other scripts.
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 def parse_args():
     parser = argparse.ArgumentParser()
@@ -26,6 +48,12 @@ def main():
     out_dir = Path(args.output_dir)
 
     print(f"Visualize: started {datetime.now()}", file=sys.stderr)
+
+    # Log each input's checksum to stderr, like the other steps, so analyze.sh puts it in logs/errors.log.
+    for name in INPUT_FILES:
+        path = in_dir / name
+        if path.is_file():
+            print(f"visualize: input sha256 {sha256_of(path)} {name}", file=sys.stderr)
 
     try:
         df_q1_cities = pd.read_csv(in_dir / "q1_most_polluted_cities.csv")
