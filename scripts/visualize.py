@@ -89,13 +89,13 @@ def main():
                 year = int(yearStr)
                 if year < 2015 or year > 2020:
                     # There probably is a cleaner way to do this, but it's good enough
-                    print(f"Error (Usage): Invalid header for {in_dir / "q2_city_vs_national_pivot.csv"}", file=sys.stderr)
+                    print(f"Error (Usage): Invalid header for {in_dir / 'q2_city_vs_national_pivot.csv'}", file=sys.stderr)
                     exit(3)
         except ValueError as ex:
-            print(f"Error (Usage): Invalid header for {in_dir / "q2_city_vs_national_pivot.csv"}", file=sys.stderr)
+            print(f"Error (Usage): Invalid header for {in_dir / 'q2_city_vs_national_pivot.csv'}", file=sys.stderr)
             exit(3)
     else:
-        print(f"Error (Usage): Invalid header for {in_dir / "q2_city_vs_national_pivot.csv"}", file=sys.stderr)
+        print(f"Error (Usage): Invalid header for {in_dir / 'q2_city_vs_national_pivot.csv'}", file=sys.stderr)
         exit(3)
 
     df_q2_cities_pivot = df_q2_cities_pivot.set_index('City')
@@ -205,11 +205,12 @@ def visualize_q2_cities(df_q2_cities, out_dir):
 def visualize_q2_cities_pivot(df_q2_cities_pivot, out_dir):
     fig, ax = plt.subplots(figsize=(10, 10))
 
-    sns.heatmap(df_q2_cities_pivot, annot=True, cmap="coolwarm", ax=ax)
+    sns.heatmap(df_q2_cities_pivot, annot=True, fmt=".0f", cmap="coolwarm", ax=ax)
     plt.title("Difference from the National Average AQI by Year and City")
     plt.xlabel("Year")
     plt.ylabel("City")
-    plt.savefig(out_dir / "q2_city_vs_national_pivot_heatmap.png")
+    plt.tight_layout()
+    plt.savefig(out_dir / "q2_city_vs_national_pivot_heatmap.png", bbox_inches="tight")
 
 def visualize_q2_nation(df_q2_nation, out_dir):
     fig, ax = plt.subplots(figsize=(6, 6))
@@ -239,7 +240,8 @@ def visualize_q3_cities(df_q3_cities, out_dir):
     plt.title("Change in AQI From the Pandemic by City")
     plt.xlabel("Percent Change (%)")
     plt.ylabel("City")
-    plt.savefig(out_dir / "q3_lockdown_change_by_city_bar.png")
+    plt.tight_layout()
+    plt.savefig(out_dir / "q3_lockdown_change_by_city_bar.png", bbox_inches="tight")
 
 def visualize_q3_pollutant(df_q3_pollutant, out_dir):
     fig, ax = plt.subplots(figsize=(7, 7))
@@ -249,7 +251,8 @@ def visualize_q3_pollutant(df_q3_pollutant, out_dir):
     plt.title("Change in AQI From the Pandemic by Pollutant")
     plt.xlabel("Percent Change (%)")
     plt.ylabel("Pollutant")
-    plt.savefig(out_dir / "q3_lockdown_change_by_pollutant_bar.png")
+    plt.tight_layout()
+    plt.savefig(out_dir / "q3_lockdown_change_by_pollutant_bar.png", bbox_inches="tight")
 
 def visualize_q3_states(df_q3_states, out_dir):
     fig, ax = plt.subplots(figsize=(7, 7))
@@ -259,7 +262,8 @@ def visualize_q3_states(df_q3_states, out_dir):
     plt.title("Change in AQI From the Pandemic by State")
     plt.xlabel("Percent Change (%)")
     plt.ylabel("State")
-    plt.savefig(out_dir / "q3_lockdown_change_by_state_bar.png")
+    plt.tight_layout()
+    plt.savefig(out_dir / "q3_lockdown_change_by_state_bar.png", bbox_inches="tight")
 
 if __name__ == "__main__":
     main()
