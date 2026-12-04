@@ -50,11 +50,12 @@ HOW TO RUN
 4. Results are written to output/analysis.txt.
    Every message from every step is written to logs/errors.log.
 
-The full run takes about 6 minutes. It works on macOS and Linux and
+The full run takes about 5.5 minutes (5 min 32 s on an M5 MacBook Pro). It works on macOS and Linux and
 only needs bash, awk, sed, sort, other standard Unix tools, and python3.
 Running it again is safe. It rebuilds every output from the raw data.
 
-Exit status: 0 = success, 1 = a step failed, 2 = missing files or bad usage.
+Exit status of analyze.sh: 0 = success, 1 = a step failed, 2 = missing files or bad usage.
+The individual scripts also use 3 for a wrong header; analyze.sh reports that as 1.
 
 ------------------------------------------------------------
 WHAT analyze.sh DOES
@@ -65,6 +66,8 @@ WHAT analyze.sh DOES
 3. Cleans the 4 AQI files (scripts/clean_aqi.sh)
 4. Cleans stations.csv (scripts/clean_stations.sh)
 5. Runs the analysis (scripts/analysis.sh)
+6. Runs the robustness checks (scripts/robustness.sh)
+7. Draws the charts (scripts/visualize.py)
 
 ------------------------------------------------------------
 DIRECTORY CONTENTS
@@ -72,6 +75,7 @@ DIRECTORY CONTENTS
 
 README.txt          this file
 analyze.sh          runs the whole workflow from the raw data
+requirements.txt    Python packages for the charts (pip install -r requirements.txt)
 report.pdf          final report
 
 scripts/
@@ -82,9 +86,12 @@ scripts/
                     splits rows into good / caution / rejected
   clean_stations.sh cleans stations.csv (status, duplicates, missing fields)
   analysis.sh       answers the 3 research questions
+  robustness.sh     tests two results: national trend with the same cities every
+                    year, and lockdown change compared with a Jan-Feb baseline
   visualize.py      creates visualizations from the analysis (optional)
   inspect.sh        prints a quick summary of a CSV file
-  test_*.sh         tests for each script (bash scripts/test_normalize.sh)
+  test_*.sh         tests for each script (bash scripts/test_normalize.sh,
+                    bash scripts/test_robustness.sh, ...)
 
 docs/
   normalization.md  normalization decisions and evidence
@@ -96,11 +103,15 @@ data/               (created by analyze.sh, not included in the submission)
   normalized/       output of normalize.sh
   cleaned/          output of clean_aqi.sh and clean_stations.sh
 
+figures/            the 9 charts made by visualize.py (PNG)
+
 output/
   analysis.txt      all results in one file
   q1_*.csv          most polluted cities and stations per year
   q2_*.csv          national, city, and state averages per year
   q3_*.csv          lockdown change (Apr-May 2020 vs Apr-May 2019)
+  q4_*.csv          national trend using only cities present in every year
+  q5_*.csv          lockdown change compared with the Jan-Feb baseline
 
 logs/
   errors.log        messages from every step of the last run
