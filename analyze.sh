@@ -129,6 +129,7 @@ fi
 if [[ "$stage" == "analyze" ]]; then
   if [[ -r scripts/analysis.sh ]]; then
     run_step "analysis" bash scripts/analysis.sh data/cleaned output
+    run_step "robustness checks" bash scripts/robustness.sh data/cleaned output
   else
     say "WARNING: scripts/analysis.sh does not exist yet, so no analysis was run"
   fi
