@@ -73,6 +73,12 @@ NF != 5 {
 	gsub(/^[ \t]+|[ \t]+$/, "", $0) #spaces at start/end of line
 	gsub(/[ \t]*,[ \t]*/, ",", $0) #spaces at comas
 }
+# A station with a missing city has its Status shifted into the State column (UP013).
+# Reject it instead of guessing the city.
+(toupper($4) == "ACTIVE" || toupper($4) == "INACTIVE") && $5 == "" {
+    print "shifted_columns_missing_city", $0 > rejected
+    next
+}
 $1 == "" {
     print "missing_station_id", $0 > rejected
     next

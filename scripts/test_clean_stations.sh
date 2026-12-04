@@ -249,6 +249,24 @@ check "t5 pipe via '/dev/stdin' header state" "State,Cities,Stations" "$(head -n
 check "t5 pipe via '/dev/stdin' 1 state" "1" "$(tail -n +2 "$tmp/out5_dev/states.csv" | awk 'END { print NR }')"
 check "t5 pipe via '/dev/stdin' state matches" "State1,1,3" "$(tail -n +2 "$tmp/out5_dev/states.csv")"
 
+# Test 6: a missing city shifts the columns (like station UP013): the row is rejected, not guessed
+printf '%s\n' "$header" > "$tmp/t6.csv"
+printf 'S1,Name,City1,State1,Active\n' >> "$tmp/t6.csv"
+printf 'S2,Name,State1,Active,\n' >> "$tmp/t6.csv"
+printf 'S3,Name,State1,Inactive,\n' >> "$tmp/t6.csv"
+printf 'S4,Name,City2,State2,\n' >> "$tmp/t6.csv"
+out6="$tmp/out6/clean_stations_good.csv"
+rej6="$tmp/out6/clean_stations_rejected.csv"
+check "t6 exit status 0" "0" "$(run_clean_stations "$tmp/t6.csv" "$tmp/out6")"
+check "t6 two rows accepted" "2" "$(tail -n +2 "$out6" | awk 'END { print NR }')"
+check "t6 normal active row kept" "S1,Name,City1,State1,Active" "$(grep '^S1' "$out6")"
+check "t6 normal blank-status row kept" "S4,Name,City2,State2," "$(grep '^S4' "$out6")"
+check "t6 two rows rejected" "2" "$(tail -n +2 "$rej6" | awk 'END { print NR }')"
+check "t6 shifted Active row rejected with reason" "shifted_columns_missing_city,S2,Name,State1,Active," "$(grep '^shifted' "$rej6" | grep ',S2,')"
+check "t6 shifted Inactive row rejected with reason" "shifted_columns_missing_city,S3,Name,State1,Inactive," "$(grep '^shifted' "$rej6" | grep ',S3,')"
+check "t6 shifted row not in good file" "0" "$(grep -c '^S2\|^S3' "$out6" || true)"
+check "t6 no fake Active state" "0" "$(tail -n +2 "$tmp/out6/states.csv" | grep -c '^Active,' || true)"
+
 printf '\n%s passed, %s failed\n' "$passed" "$failed"
 if [[ $failed -gt 0 ]]; then
   exit 1
